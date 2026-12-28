@@ -7,6 +7,7 @@ import {
   type AgentRef,
 } from "@getpaseo/plugin/client";
 import { sessionMetrics, capacity, type BoardTask } from "../shared/board";
+import { TaskMap } from "./TaskMap";
 import { inScope, sessionTitle } from "./activity";
 const ink = "#e4f1ff",
   mint = "#83f1ca";
@@ -248,21 +249,6 @@ export function Control({
     ["in_review", "on_hold"].includes(t.status),
   );
   const [limit, more] = useState(8);
-  const sorted = [...tasks].sort((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt),
-  );
-  const tree: BoardTask[] = [];
-  const seen = new Set<string>();
-  function visit(t: BoardTask) {
-    if (seen.has(t.key)) return;
-    seen.add(t.key);
-    tree.push(t);
-    sorted.filter((child) => child.parentKey === t.key).forEach(visit);
-  }
-  sorted.filter((t) => !t.parentKey).forEach(visit);
-  sorted.forEach(visit);
-  const items =
-    view === "Review queue" ? queue : view === "Task map" ? tree : [];
   return (
     <View
       style={{
@@ -344,15 +330,21 @@ export function Control({
           )}
         </>
       )}
-      {!!view &&
-        view !== "Capacity" &&
-        view !== "Session usage" &&
-        !items.length && (
+      {view === "Task map" &&
+        (tasks.length ? (
+          <TaskMap tasks={tasks} open={open} disabled={locked} />
+        ) : (
           <Text style={{ color: ink }}>
             {stamp ? "No matching tasks on this page." : "Board unavailable"}
           </Text>
-        )}
-      {items.slice(0, limit).map((t) => (
+        ))}
+      {view === "Review queue" && !queue.length && (
+        <Text style={{ color: ink }}>
+          {stamp ? "No matching tasks on this page." : "Board unavailable"}
+        </Text>
+      )}
+      {view === "Review queue" &&
+        queue.slice(0, limit).map((t) => (
         <View
           key={t.key}
           style={{
@@ -392,7 +384,7 @@ export function Control({
           </View>
         </View>
       ))}
-      {items.length > limit && (
+      {view === "Review queue" && queue.length > limit && (
         <Action name="Show more" run={() => more(limit + 8)} />
       )}
     </View>

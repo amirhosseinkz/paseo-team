@@ -246,6 +246,31 @@ type Detail = {
   task: BoardTask;
   comments: BoardComment[];
 };
+const handoffFields = [
+  ["Goal", "Summarize the task goal above in shareable terms", 320],
+  ["Previous writer", "Who was writing? Stopped, active or unconfirmed?", 260],
+  ["Evidence", "Which revision, files or checks did you verify?", 600],
+  ["Blockers", "What remains unknown or needs approval?", 300],
+  ["Next step", "Who should do what next, once safe?", 340],
+] as const;
+
+function handoffBody(key: string, answers: string[]) {
+  return [
+    key + " · Handoff",
+    ...handoffFields.map(([label], i) => label + ": " + answers[i].trim()),
+  ].join("\n");
+}
+
+// Keep the check local. Never pass a rejected draft to an RPC.
+const credentialPatterns = [
+  /\x00|-----BEGIN [^-]*PRIVATE KEY-----|:\/\/[^\s/]+@/i,
+  /\b(?:bearer\s+|basic\s+[a-z\d+/]{12,}={0,2})/i,
+  /\b(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|npm_)\S+|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/i,
+  /\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/,
+  /(?:^|[^a-z0-9])(?:password|passwd|token|secret|api[ _-]?key|authorization|cookie|sessionid)["']?\s*[:=]\s*\S/i,
+  /--(?:password|token|api-key)\s+\S/i,
+];
+
 function Dashboard(
   props: BoundProps & {
     projectId: string;
@@ -283,10 +308,16 @@ function Dashboard(
   const [creating, compose] = useState(false),
     [subject, write] = useState(""),
     [goal, describe] = useState("");
-  const [note, edit] = useState(""),
+  const [answers, setAnswers] = useState<string[]>(),
+    [reviewed, review] = useState(""),
+    [unconfirmed, holdPost] = useState(false),
+    [receipt, setReceipt] = useState("");
+  const [plainNote, edit] = useState(""),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
     [stamp, time] = useState(0);
+  const task = detail?.task;
+  const note = answers && task ? handoffBody(task.key, answers) : plainNote;
   const lock = useRef(false),
     seq = useRef(0);
   const request = useRef(list);
@@ -311,7 +342,8 @@ function Dashboard(
   useEffect(() => {
     if (!online || !id) {
       set(undefined);
-      inspect(undefined);
+      // Keep an outstanding draft bound to its inspector across reconnects.
+      if (!note) inspect(undefined);
       time(0);
       return;
     }
@@ -342,16 +374,32 @@ function Dashboard(
       wait(false);
     }
   }
+  function reloadSelected() {
+    void run(async () => {
+      await refresh();
+      if (!task) return;
+      const latest = await show({ projectId, key: task.key });
+      if (latest.task.key !== task.key) throw Error();
+      if (answers && !unconfirmed) {
+        review("");
+        setReceipt("Draft kept. Check the latest goal and review again.");
+      }
+      inspect(latest);
+    });
+  }
+
   function open(key: string) {
+    if (note) return;
+    setReceipt("");
     void run(async () => {
       const d = await show({ projectId, key });
+      if (d.task.key !== key) throw Error();
       inspect(d);
       edit("");
 
       compose(false);
     });
   }
-  const task = detail?.task;
   const [expanded, expand] = useState(false);
   const candidates = useWorkspaces({
     hosts: [host.id],
@@ -404,6 +452,78 @@ function Dashboard(
     tasks.find((t) => t.key === task.key)?.updatedAt !== task.updatedAt;
   const blocked =
     !!detail?.idea || board?.access !== "write" || busy || !stamp || stale;
+  const body = note.trim();
+  const incomplete = answers?.some((answer) => !answer.trim());
+  const unsafe = credentialPatterns.some((pattern) => pattern.test(body));
+  const ready = !!body && !incomplete && !unsafe && body.length <= 2000;
+  const preview = !!answers && reviewed === task?.updatedAt;
+
+  function clearDraft() {
+    edit("");
+    setAnswers(undefined);
+    review("");
+    holdPost(false);
+    setReceipt("");
+  }
+
+  function postNote() {
+    if (!task || blocked || !ready || unconfirmed || (answers && !preview))
+      return;
+    void run(async () => {
+      const key = task.key;
+      const fresh = await show({ projectId, key, requireWrite: true });
+      if (fresh.task.key !== key) throw Error();
+      inspect(fresh);
+      if (fresh.idea) {
+        review("");
+        setReceipt("This proposal needs approval. No note sent.");
+        return;
+      }
+      if (fresh.comments.some((m) => m.body === body)) {
+        clearDraft();
+        setReceipt("Matching note already present. No copy sent.");
+        return;
+      }
+      if (fresh.task.updatedAt !== task.updatedAt) {
+        review("");
+        await refresh();
+        setReceipt("Task changed. Check the latest goal before posting.");
+        return;
+      }
+      try {
+        await comment({ projectId, key, body });
+      } catch {
+        holdPost(true);
+        return;
+      }
+      clearDraft();
+      setReceipt("Note posted.");
+      await refresh();
+      try {
+        inspect(await show({ projectId, key }));
+      } catch {
+        setReceipt("Note posted. Refresh to load the latest comments.");
+      }
+    });
+  }
+
+  function checkDelivery() {
+    if (!task || !unconfirmed) return;
+    void run(async () => {
+      const latest = await show({ projectId, key: task.key });
+      if (latest.task.key !== task.key) throw Error();
+      inspect(latest);
+      if (latest.comments.some((m) => m.body === body)) {
+        clearDraft();
+        setReceipt("Matching note found. No copy sent.");
+      } else {
+        setReceipt(
+          "No match in recent comments. Check the full history in Tasks.",
+        );
+      }
+    });
+  }
+
   async function move(change: { status?: BoardStatus; stage?: string | null }) {
     if (!task || blocked) return;
     await run(async () => {
@@ -446,6 +566,7 @@ function Dashboard(
     onChangeText: (v: string) => void,
     maxLength: number,
     multiline = false,
+    readOnly = false,
   ) {
     return (
       <TextInput
@@ -453,7 +574,7 @@ function Dashboard(
         placeholder={hint}
         value={value}
         onChangeText={onChangeText}
-        editable={!busy}
+        editable={!busy && !readOnly}
         maxLength={maxLength}
         multiline={multiline}
         placeholderTextColor={c.foregroundMuted}
@@ -588,8 +709,7 @@ function Dashboard(
             disabled={busy || !!note}
             action={() => {
               inspect(undefined);
-
-              edit("");
+              clearDraft();
             }}
           />
         </View>
@@ -600,8 +720,8 @@ function Dashboard(
         {stale && (
           <Button
             label="Reload updated task"
-            disabled={!!note}
-            action={() => open(task.key)}
+            disabled={busy}
+            action={reloadSelected}
           />
         )}
         {detail?.idea && (
@@ -677,7 +797,7 @@ function Dashboard(
               space={space}
               host={host}
               theme={theme}
-              disabled={blocked}
+              disabled={blocked || !!note}
               onStarted={started}
             />
           )}
@@ -688,7 +808,7 @@ function Dashboard(
               key={s}
               label={names[s]}
               selected={s === task.status}
-              disabled={blocked || task.status === s}
+              disabled={blocked || !!note || task.status === s}
               action={() => move({ status: s })}
             />
           ))}
@@ -704,45 +824,149 @@ function Dashboard(
                 key={s || "-"}
                 label={s || "No stage"}
                 selected={task.stage === s}
-                disabled={blocked}
+                disabled={blocked || !!note}
                 action={() => move({ stage: s })}
               />
             ))}
           </View>
         )}
-        <Text style={heading}>Evidence & handoff</Text>
-        {field("Result, checks and next step", note, edit, 2000, true)}
-        <View style={row}>
-          <Button
-            label="Add note"
-            primary
-            disabled={!note.trim() || blocked}
-            action={() =>
-              run(async () => {
-                await comment({ projectId, key: task.key, body: note.trim() });
-                edit("");
-                inspect(await show({ projectId, key: task.key }));
-                await refresh();
-              })
-            }
-          />
-          {!!note && (
+        <Text accessibilityRole="header" style={heading}>
+          {answers
+            ? preview || unconfirmed
+              ? "Review handoff"
+              : "Prepare handoff"
+            : "Evidence & handoff"}
+        </Text>
+        {!answers && !unconfirmed && (
+          <>
+            {field(
+              "Result, checks and next step",
+              plainNote,
+              (value) => {
+                setReceipt("");
+                edit(value);
+              },
+              2000,
+              true,
+              blocked,
+            )}
             <Button
-              label="Discard draft"
-              disabled={busy}
-              action={() => edit("")}
+              label="Prepare handoff"
+              disabled={blocked || !!note}
+              action={() => {
+                if (note || lock.current || blocked) return;
+                clearDraft();
+                setAnswers(handoffFields.map(() => ""));
+              }}
             />
+          </>
+        )}
+        {answers && (
+          <>
+            <Text style={muted}>
+              Check the files and task history. Confirm the previous writer has
+              stopped before anyone takes over. Keep uncertain work on hold.
+              Posting only adds a comment.
+            </Text>
+            {!preview && !unconfirmed && (
+              <Text style={{ color: c.foreground, fontWeight: "600" }}>
+                {task.key} · {task.title}
+              </Text>
+            )}
+            {!preview &&
+              !unconfirmed &&
+              handoffFields.map(([label, prompt, limit], i) => (
+                <View key={label} style={{ gap: 5 }}>
+                  <Text style={{ color: c.foreground, fontWeight: "600" }}>
+                    {label}
+                  </Text>
+                  {field(
+                    prompt,
+                    answers[i],
+                    (value) => {
+                      setReceipt("");
+                      review("");
+                      setAnswers((old) =>
+                        old?.map((item, n) => (n === i ? value : item)),
+                      );
+                    },
+                    limit,
+                    true,
+                    blocked,
+                  )}
+                </View>
+              ))}
+          </>
+        )}
+        {(preview || unconfirmed) && (
+          <Text
+            selectable
+            style={{
+              color: c.foreground,
+              lineHeight: 22,
+              backgroundColor: c.surface2,
+              padding: 14,
+              borderRadius: 12,
+            }}
+          >
+            {body}
+          </Text>
+        )}
+        {!!note && (
+          <Text style={muted}>
+            {body.length} / 2000 · Visible to everyone with board access. Omit
+            credentials and private evidence.
+          </Text>
+        )}
+        {unsafe && (
+          <Text accessibilityRole="alert" style={muted}>
+            Remove possible credentials before sharing.
+          </Text>
+        )}
+        {!!receipt && (
+          <Text accessibilityRole="alert" style={muted}>
+            {receipt}
+          </Text>
+        )}
+        {unconfirmed && (
+          <Text accessibilityRole="alert" style={muted}>
+            Delivery unconfirmed. Check Tasks before discarding. This draft
+            cannot be sent again.
+          </Text>
+        )}
+        <View style={row}>
+          {unconfirmed ? (
+            <Button
+              label="Check recent comments"
+              disabled={busy}
+              action={checkDelivery}
+            />
+          ) : answers && !preview ? (
+            <Button
+              label="Review handoff"
+              disabled={!ready || blocked}
+              action={() => review(task.updatedAt)}
+            />
+          ) : (
+            <>
+              <Button
+                label={answers ? "Post" : "Add note"}
+                primary
+                disabled={!ready || blocked}
+                action={postNote}
+              />
+              {preview && (
+                <Button
+                  label="Edit handoff"
+                  disabled={busy}
+                  action={() => review("")}
+                />
+              )}
+            </>
           )}
-          <Button
-            label="Handoff template"
-            disabled={!!note || busy}
-            action={() =>
-              edit(
-                task.key +
-                  " · Handoff draft\nPrevious writer and stop confirmation\nLast verified revision and files\nChecks and evidence\nPending approvals and risks\nNext owner and first action",
-              )
-            }
-          />
+          {!!note && (
+            <Button label="Discard draft" disabled={busy} action={clearDraft} />
+          )}
         </View>
         {detail.comments.map((m, i) => (
           <View
@@ -928,16 +1152,7 @@ function Dashboard(
           />
           {online && (
             <>
-              <Button
-                disabled={busy}
-                label="Refresh"
-                action={() =>
-                  run(async () => {
-                    await refresh();
-                    if (task) inspect(await show({ projectId, key: task.key }));
-                  })
-                }
-              />
+              <Button disabled={busy} label="Refresh" action={reloadSelected} />
               {wide && newTaskButton}
             </>
           )}

@@ -91,14 +91,36 @@ const tasks = [
 ].map((title, i) => ({
   key: "DEMO-" + (i + 1),
   title,
-  status: ["in_progress", "in_review", "on_hold", "todo"][i],
+  parentKey: [undefined, "DEMO-1", "DEMO-2", "DEMO-1"][i],
+  status: ["in_progress", "in_review", "done", "todo"][i],
   description: "Test example",
   updatedAt: new Date().toISOString(),
   stage: null,
 }));
+if (window.invalidEdges) {
+  tasks[0].parentKey = "DEMO-99";
+  tasks[1].parentKey = "DEMO-2";
+  tasks[2].parentKey = "DEMO-4";
+  tasks[3].parentKey = "DEMO-3";
+}
+window.writes = [];
+window.reviseTask = (key) => {
+  const i = tasks.findIndex((task) => task.key === key);
+  tasks[i] = {
+    ...tasks[i],
+    description: "Verify workspace links after reconnect",
+    updatedAt: new Date(Date.parse(tasks[i].updatedAt) + 1).toISOString(),
+  };
+};
 window.started = 0;
+window.comments = [];
+window.postCalls = 0;
+window.statusChanges = 0;
 export const useRpc = (rpc) => async (q) => {
-  switch (rpc.name.split(".").pop()) {
+  const method = rpc.name.split(".").pop();
+  if (["create", "comment", "update", "attach", "start"].includes(method))
+    window.writes.push(method);
+  switch (method) {
     case "start":
       window.started++;
       window.linked = "new";
@@ -108,6 +130,7 @@ export const useRpc = (rpc) => async (q) => {
       const t = {
         ...tasks[3],
         key: "DEMO-5",
+        parentKey: undefined,
         title: q.title,
         description: q.description,
       };
@@ -127,18 +150,27 @@ export const useRpc = (rpc) => async (q) => {
         stages: [],
         hasMore: false,
         tasks: window.single ? [] : tasks,
-        access: "write",
+        access: window.readonly ? "readonly" : "write",
       };
+    case "comment":
+      window.postCalls++;
+      if (window.dropPost) throw Error("unconfirmed");
+      window.comments.unshift({ ...q, createdAt: new Date().toISOString() });
+      if (window.losePost) throw Error("lost reply");
+      return { ok: true };
     case "show":
+      if (window.readonly && q.requireWrite) throw Error("read-only");
       return {
-        task: tasks.find((t) => t.key === q.key),
-        comments: [],
+        idea: window.idea === q.key,
+        task: tasks.find((t) => t.key === (window.overrideTaskKey || q.key)),
+        comments: window.comments.filter((m) => m.key === q.key).slice(0, 10),
         threads: window.linked ? [window.linked] : [],
       };
     case "attach":
       window.linked = q.threadId;
       return { ok: true };
     case "update":
+      window.statusChanges++;
       return tasks.find((t) => t.key === q.key);
     default:
       throw Error(rpc.name);

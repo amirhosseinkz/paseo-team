@@ -49,9 +49,25 @@ Mission control shows the review queue, parent and child relationships on the cu
 
 [Mobile preview with synthetic data](media/office-mobile.png)
 
+### Explore the task map
+
+Choose **Task map** in Mission control. The map groups tasks on the current board page by parent. Each progress bar counts the task itself and its visible and collapsed descendants on that page. A task whose parent is outside the page appears at the top level. The map flags missing parents, self-links and cycles so you can still open each task. These warnings leave the original relationships unchanged.
+
+Use **Expand** or **Collapse** on a parent to explore one branch, or **Expand all** and **Collapse all** to change the whole view. Choose **Open** on the task you want to inspect. Opening a task leaves its status and sessions unchanged.
+
+### Prepare a handoff
+
+Open an editable task and choose **Prepare handoff** under **Evidence & handoff**. Read-only boards and proposals awaiting approval block posting. Post or discard any existing note first. The draft uses the current task key. Summarize its goal in your own words, record the previous writer’s state, cite verified evidence, list blockers and identify the next owner and first action. Write “unknown” where necessary. Confirm that the previous writer has stopped and check the files and task history before anyone takes over.
+
+Choose **Review handoff** to read the exact comment. Use **Edit handoff** for corrections. Only **Post** sends it. Posting leaves the task status and sessions unchanged. The complete note must fit within 2,000 characters. Keep secrets and private evidence out of every field. The credential check detects only common patterns.
+
+If the task changes while you write, choose **Reload updated task**. It reloads the same task, keeps your answers and clears the previous review. Check the updated goal before choosing **Review handoff** again.
+
+Drafts stay in memory. If a reply is lost, use **Check recent comments**. A matching note in the latest ten prevents another submission. A missing match does not prove delivery failed. Inspect the full history in Tasks before discarding or composing another note. Leave uncertain deliveries on hold.
+
 ### Browser regression checks
 
-Run `node test/browser/run.cjs` with Chrome installed and esbuild, playwright-core, react-native-web and react-dom available to Node. The harness substitutes a synthetic host and board. It exercises the dashboard at four widths without starting a live session or editing a real task.
+Run `node test/browser/run.cjs` with Chrome installed and esbuild, playwright-core, react-native-web and react-dom available to Node. The harness substitutes a synthetic host and board. It exercises the dashboard at four widths without starting a live session or editing a real task. The checks cover individual and whole-map expansion, opening a nested task, navigation guards, preserving a draft across task changes, manual review, double clicks, matching comments and lost replies. Restricted-board and proposal cases check for zero writes and zero session starts. The harness also checks common credential patterns and invalid parent links. Set `TEAM_PREVIEW` to an existing directory outside the checkout to capture synthetic mobile and desktop screenshots.
 
 ## Local project picker and assignment workflow
 
