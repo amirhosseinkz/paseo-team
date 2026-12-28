@@ -29,6 +29,7 @@ const title = text(200).trim().min(1);
 const description = text(4000);
 const body = text(2000).trim().min(1);
 const task = z.object({
+  parentKey: key.optional(),
   key,
   title,
   description,
@@ -90,10 +91,72 @@ export const boardShow = defineRpc({
     key,
     requireWrite: z.boolean().optional(),
   }),
-  output: z.strictObject({ task, comments: z.array(comment).max(10) }),
+  output: z.strictObject({
+    task,
+    comments: z.array(comment).max(10),
+    pending: z.string().uuid().optional(),
+    threads: z.array(z.string()).optional(),
+    idea: z.boolean().optional(),
+  }),
 });
 export const boardComment = defineRpc({
   name: "team.board.comment",
   input: z.strictObject({ projectId, key, body }),
   output: z.strictObject({ ok: z.literal(true) }),
+});
+
+export const deskLinks = defineRpc({
+  name: "team.board.links",
+  input: z.strictObject({
+    projectId,
+    workspaceId: projectId,
+    threadId: z.string().uuid(),
+  }),
+  output: z.array(z.object({ key, title, status, idea: z.boolean() })).max(8),
+});
+export const attachThread = defineRpc({
+  name: "team.board.attach",
+  input: deskLinks.input.extend({ key, updatedAt: z.iso.datetime() }),
+  output: z.strictObject({ ok: z.literal(true) }),
+});
+export const capacity = defineRpc({
+  name: "team.board.capacity",
+  input: z.strictObject({ projectId }),
+  output: z.array(
+    z.object({
+      provider: z.string(),
+      remaining: z.number().min(0).max(100),
+      reset: z.string().nullable(),
+      at: z.string(),
+    }),
+  ),
+});
+export const sessionMetrics = defineRpc({
+  name: "team.board.metrics",
+  input: deskLinks.input,
+  output: z.object({
+    inputTokens: z.number().nonnegative().optional(),
+    outputTokens: z.number().nonnegative().optional(),
+    totalCostUsd: z.number().nonnegative().optional(),
+    contextWindowUsedTokens: z.number().nonnegative().optional(),
+    contextWindowMaxTokens: z.number().positive().optional(),
+  }),
+});
+
+export const startAssignment = defineRpc({
+  name: "team.board.start",
+  input: z.strictObject({
+    projectId,
+    workspaceId: projectId,
+    directory: text(4096).min(1),
+    task,
+    provider: text(160).min(1),
+    model: text(320).min(1),
+    role: z.enum(["builder", "lead", "designer", "tester", "reviewer"]),
+    preview: text(8000).min(1),
+  }),
+  output: z.strictObject({
+    threadId: z.string().uuid(),
+    state: z.enum(["linked", "unconfirmed", "status_pending"]),
+  }),
 });

@@ -46,14 +46,12 @@ function render(t, changes = {}, sessions = [session, session]) {
     "@getpaseo/plugin/client": {
       useAgents({ hosts, where }) {
         assert.deepEqual(hosts, ["h"]);
-        return sessions
-          .filter(where)
-          .map(({ id, hostId }, i) => ({
-            kind: "agent",
-            hostId,
-            id,
-            key: String(i),
-          }));
+        return sessions.filter(where).map(({ id, hostId }, i) => ({
+          kind: "agent",
+          hostId,
+          id,
+          key: String(i),
+        }));
       },
       useAgent: () => ({ ...session, ...changes }),
     },
@@ -116,4 +114,58 @@ test("unsafe native titles fall back without exposing any part", () => {
   ]) {
     assert.equal(activity.sessionTitle(title, "Session"), "Session");
   }
+});
+
+function desk(changes = {}, locked = false) {
+  const opened = [];
+  const { Office } = load("Office.tsx", {
+    "./activity": activity,
+    react: {
+      ...require("react"),
+      useMemo: (fn) => fn(),
+      useState: (v) => [v, () => {}],
+      useEffect: () => {},
+    },
+    "react-native": { Pressable: "Pressable", Text: "Text", View: "View" },
+    "@getpaseo/plugin/client": {
+      useAgent: () => ({ ...session, labels: { task: "TEAM-5" }, ...changes }),
+    },
+  });
+  const ref = { kind: "agent", hostId: "h", id: "original" };
+  const office = Office({
+    host: { id: "h" },
+    workspaceId: "w",
+    refs: [ref, ref],
+    tasks: [{ key: "TEAM-5", title: "Review changes" }],
+    locked,
+    open: (key) => opened.push(key),
+    navigation: { openAgent: (r) => opened.push(r.agentId) },
+  });
+  const desks = office.props.children[1].props.children[2].props.children;
+  assert.equal(desks.length, 1);
+  const view = desks[0].type(desks[0].props);
+  return { view, opened };
+}
+test("office desk and task open separate native destinations", () => {
+  const { view, opened } = desk();
+  for (const button of view.props.children.flat()) button.props.onPress();
+  assert.deepEqual(opened, ["original", "TEAM-5"]);
+});
+test("office protects drafts, ignores unknown task keys and hides foreign details", () => {
+  for (const args of [
+    [{}, true],
+    [{ labels: { task: "OTHER-8" } }],
+    [{ labels: {} }],
+  ]) {
+    const { view, opened } = desk(...args);
+    view.props.children[1][0].props.onPress();
+    assert.deepEqual(opened, []);
+  }
+  for (const change of [
+    { id: "another" },
+    { workspaceId: "other" },
+    { background: true },
+    { status: "closed" },
+  ])
+    assert.equal(desk(change).view, null);
 });

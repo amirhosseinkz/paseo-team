@@ -23,6 +23,11 @@ export function inScope(s: Session, host: string, workspace: string) {
 }
 const names: Record<string, string> = {
   codex: "Codex",
+  "codex-second": "Codex",
+  "codex-tractor": "Codex",
+  "codex-original": "Codex",
+  kimi: "Kimi",
+  "dl-deepseek": "DeepSeek",
   grok: "Grok",
   deepseek: "DeepSeek",
   claude: "Claude",

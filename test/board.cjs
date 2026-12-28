@@ -15,13 +15,16 @@ function load(path, deps = {}, env = {}) {
   const exports = {};
   compileFunction(outputText, ["exports", "require", "process"], { filename })(
     exports,
-    (id) => deps[id] ?? require(id),
+    (id) =>
+      deps[id] ??
+      (id === "../shared/flow" ? load("../shared/flow.ts") : require(id)),
     { env },
   );
   return exports;
 }
 const rpc = load("../shared/board.ts");
 const { registerBoard } = load("../server/board.ts", {
+  "../shared/flow": load("../shared/flow.ts"),
   "../shared/board": rpc,
 });
 const projectId = "native-example";
@@ -340,6 +343,7 @@ test("CLI uses a custom bridge with its own wrapper or the default wrapper", asy
     const adapter = load(
       "../server/board.ts",
       {
+        "../shared/flow": load("../shared/flow.ts"),
         "../shared/board": rpc,
         "node:os": { homedir: () => home },
         "node:fs": { existsSync: () => installed },
@@ -396,4 +400,249 @@ test("large CLI responses survive a fast exit", async () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("desk links require exact project, workspace, thread and task membership", async () => {
+  const threadId = "6df07c59-9923-4c3a-a69c-2b30a35226df";
+  const workspaceId = "w";
+  const input = { projectId, threadId, workspaceId };
+  const attachment = { threadId, workspaceId, taskId: task.id };
+  const { invoke } = mock({
+    context: { sessionTasks: [task, { ...task, projectId: "foreign" }] },
+    show: { task, comments: [], taskThreads: [attachment] },
+  });
+  assert.deepEqual(await invoke(rpc.deskLinks, input), [
+    { key, title: task.title, status: "todo", idea: false },
+  ]);
+  assert.deepEqual(
+    await invoke(rpc.deskLinks, { ...input, workspaceId: "other" }),
+    [],
+  );
+  assert.deepEqual((await invoke(rpc.boardShow, { projectId, key })).threads, [
+    threadId,
+  ]);
+  await assert.rejects(invoke(rpc.deskLinks, { ...input, threadId: "--flag" }));
+});
+
+test("link verifies live workspace and the post-write receipt, and repeats safely", async () => {
+  const threadId = "6df07c59-9923-4c3a-a69c-2b30a35226df",
+    workspaceId = "w";
+  const input = {
+    projectId,
+    key,
+    threadId,
+    workspaceId,
+    updatedAt: task.updatedAt,
+  };
+  const handlers = new Map(),
+    links = [];
+  let count = 0,
+    deliver = false;
+  const handle = (s) => ({ refresh: async () => {}, current: () => s });
+  const agent = {
+    id: threadId,
+    workspaceId,
+    status: "idle",
+    background: false,
+  };
+  const context = {
+    paseo: {
+      agents: { ref: () => handle(agent) },
+      workspaces: { ref: () => handle({ id: workspaceId, projectId }) },
+    },
+  };
+  registerBoard({ handle: (r, h) => handlers.set(r, h) }, async (args) => {
+    if (args[0] === "project") return { projects: [project] };
+    if (args[0] === "show") return { task, taskThreads: links, comments: [] };
+    if (args[0] === "context") return { sessionTasks: [] };
+    if (args[0] === "attach") {
+      count++;
+      assert.deepEqual(args, ["attach", key, "--thread", threadId, "--json"]);
+      if (deliver) links.push({ threadId, workspaceId, taskId: task.id });
+      return {};
+    }
+    throw Error();
+  });
+  const attach = () => handlers.get(rpc.attachThread)(input, context);
+  agent.background = true;
+  await assert.rejects(attach());
+  agent.background = false;
+  await assert.rejects(
+    handlers.get(rpc.attachThread)({ ...input, workspaceId: "other" }, context),
+  );
+  assert.equal(count, 0);
+  await assert.rejects(attach());
+  deliver = true;
+  assert.deepEqual(await attach(), { ok: true });
+  assert.deepEqual(await attach(), { ok: true });
+  assert.equal(count, 2);
+});
+test("capacity excludes stale, ambiguous and unavailable reports and account details", async () => {
+  const handlers = new Map();
+  registerBoard({ handle: (r, h) => handlers.set(r, h) }, async () => ({
+    projects: [project],
+  }));
+  const report = {
+    providerId: "demo",
+    status: "available",
+    account: "private",
+    fetchedAt: new Date().toISOString(),
+    windows: [{ remainingPct: 83 }, { remainingPct: 9 }],
+  };
+  const providers = [
+    report,
+    { ...report, providerId: "old", fetchedAt: "2020-01-01T00:00:00Z" },
+    { ...report, providerId: "absent", status: "error" },
+    ...Array(2).fill({ ...report, providerId: "duplicate" }),
+  ];
+  const rows = await handlers.get(rpc.capacity)(
+    { projectId },
+    { paseo: { providers: { listUsage: async () => ({ providers }) } } },
+  );
+  assert.deepEqual(rows, [
+    { provider: "demo", remaining: 9, reset: null, at: report.fetchedAt },
+  ]);
+});
+test("session readings omit private fields and reject other workspaces", async () => {
+  const handlers = new Map();
+  registerBoard({ handle: (r, h) => handlers.set(r, h) });
+  const input = {
+    projectId,
+    threadId: "6df07c59-9923-4c3a-a69c-2b30a35226df",
+    workspaceId: "w",
+  };
+  const handle = (s) => ({ refresh: async () => {}, current: () => s });
+  const context = {
+    paseo: {
+      agents: {
+        ref: () =>
+          handle({
+            id: input.threadId,
+            workspaceId: "w",
+            status: "idle",
+            lastUsage: { totalCostUsd: 0, inputTokens: 20, private: "hidden" },
+          }),
+      },
+      workspaces: { ref: () => handle({ id: "w", projectId }) },
+    },
+  };
+  const invoke = handlers.get(rpc.sessionMetrics);
+  assert.deepEqual(await invoke(input, context), {
+    inputTokens: 20,
+    totalCostUsd: 0,
+  });
+  await assert.rejects(invoke({ ...input, projectId: "other" }, context));
+});
+
+test("manual starts reserve before delivery, survive lost replies and reject a stale target", async (t) => {
+  const fs = require("node:fs"),
+    os = require("node:os"),
+    path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "team-start-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const workspaceId = "w",
+    directory = "/test";
+  const spec = load("../shared/flow.ts").assignment(
+    task,
+    "demo",
+    "model",
+    "reviewer",
+  );
+  const request = {
+    projectId,
+    workspaceId,
+    directory,
+    provider: "demo",
+    model: "model",
+    task,
+    role: "reviewer",
+    preview: spec.prompt,
+  };
+  let status = "todo",
+    count = 0,
+    lose = false,
+    id = "";
+  const links = [];
+  const cli = async ([cmd, k, flag, threadId]) => {
+    if (cmd === "project") return { projects: [project] };
+    if (cmd === "show")
+      return { task: { ...task, status }, taskThreads: links, comments: [] };
+    if (cmd === "attach") {
+      links.push({ taskId: task.id, workspaceId, threadId });
+      return {};
+    }
+    if (cmd === "update") {
+      status = "in_progress";
+      return { task: { ...task, status } };
+    }
+    throw Error();
+  };
+  const host = {
+    paseo: {
+      workspaces: {
+        ref: () => ({
+          refresh: async () => {},
+          directory,
+          current: () => ({ id: workspaceId, projectId }),
+          agents: {
+            create: async (o) => {
+              count++;
+              id = o.agentId;
+              assert.equal(o.prompt, spec.prompt);
+              if (lose) throw Error();
+              return { id };
+            },
+          },
+        }),
+      },
+      agents: {
+        ref: () => ({
+          refresh: async () => {},
+          current: () => ({
+            id,
+            workspaceId,
+            labels: spec.labels,
+            status: "running",
+          }),
+        }),
+      },
+    },
+  };
+  function session() {
+    const handlers = new Map();
+    registerBoard({ handle: (r, h) => handlers.set(r, h) }, cli, dir);
+    return (r, q) => handlers.get(r)(q, host);
+  }
+  const run = session();
+  for (const delta of [
+    { workspaceId: "wrong" },
+    { directory: "/other" },
+    { preview: "modified" },
+    { role: "builder" },
+  ])
+    await assert.rejects(run(rpc.startAssignment, { ...request, ...delta }));
+  assert.equal(count, 0);
+  const both = await Promise.allSettled([
+    run(rpc.startAssignment, request),
+    run(rpc.startAssignment, request),
+  ]);
+  assert.equal(count, 1);
+  assert.equal(
+    both.filter((x) => x.status === "fulfilled" && x.value.state === "linked")
+      .length,
+    1,
+  );
+  assert.equal(status, "in_progress");
+  assert.equal(links[0].threadId, id);
+  links.length = 0;
+  status = "todo";
+  lose = true;
+  assert.equal((await run(rpc.startAssignment, request)).state, "unconfirmed");
+  const restarted = session();
+  assert.equal(
+    (await restarted(rpc.boardShow, { projectId, key })).pending,
+    id,
+  );
+  await assert.rejects(restarted(rpc.startAssignment, request));
+  assert.equal(count, 2);
 });

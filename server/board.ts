@@ -1,13 +1,22 @@
 import { execFile, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
-import { randomUUID } from "node:crypto";
-import { open, unlink } from "node:fs/promises";
+import { assignment } from "../shared/flow";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, open, unlink } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve as absolute } from "node:path";
 import { promisify } from "node:util";
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type {
+  PluginHandlerContext,
+  PluginServerContext,
+} from "@getpaseo/plugin/server";
 import { z } from "zod";
 import {
+  startAssignment,
+  sessionMetrics,
+  capacity,
+  attachThread,
+  deskLinks,
   boardPrefix,
   boardStages,
   boardList,
@@ -22,7 +31,7 @@ const defaultExecutable = join(
   ".paseo/plugin-data/tasks/bin/paseo-tasks",
 );
 const execute = promisify(execFile);
-async function cli(args: string[]): Promise<unknown> {
+async function cli(args: string[], threadId?: string): Promise<unknown> {
   const bridge = process.env.PASEO_TASKS_BRIDGE_FILE;
   // Tasks installs its wrapper beside the bridge under bin/. A standalone
   // bridge override can also be used with the default installation.
@@ -34,6 +43,7 @@ async function cli(args: string[]): Promise<unknown> {
     timeout: 12000,
     env: {
       HOME: homedir(),
+      ...(threadId ? { PASEO_AGENT_ID: threadId } : {}),
       PATH:
         "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" +
         (process.env.PATH || ""),
@@ -42,7 +52,7 @@ async function cli(args: string[]): Promise<unknown> {
   };
   // Tasks exits before long pipes drain. A regular descriptor makes stdout
   // synchronous on POSIX. Unlink it before the CLI receives any task data.
-  if (args[0] === "list" || args[0] === "show") {
+  if (args[0] === "list" || args[0] === "show" || args[0] === "context") {
     const path = join(tmpdir(), "paseo-" + randomUUID());
     const output = await open(path, "wx+", 0o600);
     try {
@@ -88,6 +98,8 @@ const directory = z.object({
 });
 type Project = z.infer<typeof directory>["projects"][number];
 const rawTask = boardCreate.output.extend({
+  parentTaskId: z.string().nullable().optional(),
+  idea: z.boolean().optional(),
   id: z.string().min(1),
   projectId: z.string().min(1),
   title: z.string().transform((s) => s.slice(0, 200)),
@@ -99,6 +111,15 @@ const page = z.object({
   nextCursor: z.string().nullable(),
 });
 const detail = result.extend({
+  taskThreads: z
+    .array(
+      z.object({
+        taskId: z.string(),
+        threadId: z.string(),
+        workspaceId: z.string().nullable().optional(),
+      }),
+    )
+    .optional(),
   comments: z.array(
     z.object({
       taskId: z.string(),
@@ -117,7 +138,36 @@ async function guarded<T>(action: () => Promise<T>) {
   }
 }
 
-export function registerBoard(server: PluginServerContext, run = cli) {
+export function registerBoard(
+  server: PluginServerContext,
+  run = cli,
+  receiptDir = join(homedir(), ".local", "state", "paseo-team-kit", "starts"),
+) {
+  const active = new Set<string>();
+  function file(id: string) {
+    return join(receiptDir, createHash("sha256").update(id).digest("hex"));
+  }
+  async function pending(id: string) {
+    try {
+      return z
+        .string()
+        .uuid()
+        .parse(await readFile(file(id), "utf8"));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw e;
+    }
+  }
+  async function exclusive<T>(key: string, fn: () => Promise<T>) {
+    if (active.has(key)) throw Error();
+    active.add(key);
+    try {
+      return await fn();
+    } finally {
+      active.delete(key);
+    }
+  }
+
   const call = (...args: string[]) => run([...args, "--json"]);
   async function link(
     projectId: string,
@@ -167,6 +217,267 @@ export function registerBoard(server: PluginServerContext, run = cli) {
     return data;
   }
 
+  async function verifiedAgent(
+    paseo: PluginHandlerContext["paseo"],
+    projectId: string,
+    workspaceId: string,
+    threadId: string,
+  ) {
+    const agent = paseo.agents.ref(threadId);
+    const workspace = paseo.workspaces.ref(workspaceId);
+    await Promise.all([agent.refresh(), workspace.refresh()]);
+    const a = agent.current(),
+      w = workspace.current();
+    if (
+      !a ||
+      !w ||
+      a.id !== threadId ||
+      w.id !== workspaceId ||
+      a.workspaceId !== w.id ||
+      w.projectId !== projectId ||
+      a.archivedAt ||
+      a.background ||
+      a.status === "closed" ||
+      w.background
+    )
+      throw Error();
+    return a;
+  }
+  server.handle(sessionMetrics, (input, { paseo }) =>
+    guarded(async () => {
+      const { projectId, threadId, workspaceId } =
+        sessionMetrics.input.parse(input);
+      const a = await verifiedAgent(paseo, projectId, workspaceId, threadId);
+      return sessionMetrics.output.parse(a.lastUsage ?? {});
+    }),
+  );
+  server.handle(capacity, (input, { paseo }) =>
+    guarded(async () => {
+      await resolve(capacity.input.parse(input).projectId);
+      const { providers } = await paseo.providers.listUsage();
+      const result = [];
+      for (const p of providers) {
+        if (
+          p.status !== "available" ||
+          !p.fetchedAt ||
+          providers.filter((v) => v.providerId === p.providerId).length !== 1
+        )
+          continue;
+        const age = Date.now() - Date.parse(p.fetchedAt);
+        if (!(age >= 0 && age < 300000)) continue;
+        const window = p.windows
+          .filter(
+            (w) =>
+              w.remainingPct != null &&
+              (!w.resetsAt || Date.parse(w.resetsAt) > Date.now()),
+          )
+          .sort((a, b) => a.remainingPct! - b.remainingPct!)[0];
+        if (window)
+          result.push({
+            provider: p.providerId,
+            remaining: window.remainingPct,
+            reset: window.resetsAt ?? null,
+            at: p.fetchedAt,
+          });
+      }
+      return capacity.output.parse(result);
+    }),
+  );
+  // A receipt precedes the irreversible call. Keep it across disconnects until Tasks confirms attachment.
+  server.handle(startAssignment, (input, { paseo }) =>
+    guarded(async () => {
+      const q = startAssignment.input.parse(input);
+      return exclusive(q.task.key, async () => {
+        const project = await resolve(q.projectId, true);
+        const space = paseo.workspaces.ref(q.workspaceId);
+        await space.refresh();
+        const w = space.current();
+        if (
+          !w ||
+          w.id !== q.workspaceId ||
+          w.projectId !== q.projectId ||
+          w.background ||
+          w.archivingAt ||
+          space.directory !== q.directory
+        )
+          throw Error();
+        const data = await lookup(project, q.task.key);
+        const t = data.task;
+        if (
+          t.idea ||
+          !data.taskThreads ||
+          data.taskThreads.length ||
+          t.updatedAt !== q.task.updatedAt ||
+          t.title !== q.task.title ||
+          t.description !== q.task.description ||
+          t.status !== q.task.status
+        )
+          throw Error();
+        const spec = assignment(t, q.provider, q.model, q.role);
+        if (spec.prompt !== q.preview) throw Error();
+        const threadId = randomUUID();
+        await mkdir(receiptDir, { recursive: true, mode: 0o700 });
+        const fd = await open(file(t.id), "wx", 0o600);
+        try {
+          await fd.writeFile(threadId);
+          await fd.sync();
+        } finally {
+          await fd.close();
+        }
+        let linked = false;
+        try {
+          const created = await space.agents.create({
+            ...spec,
+            agentId: threadId,
+          });
+          if (created.id !== threadId) throw Error();
+          const actual = await verifiedAgent(
+            paseo,
+            q.projectId,
+            q.workspaceId,
+            threadId,
+          );
+          if (actual.labels?.task !== t.key) throw Error();
+          const current = await resolve(q.projectId, true);
+          if (current.id !== project.id) throw Error();
+          const before = await lookup(current, t.key);
+          if (
+            before.task.id !== t.id ||
+            !before.taskThreads ||
+            before.taskThreads.some((r) => r.threadId !== threadId)
+          )
+            throw Error();
+          if (!before.taskThreads.length)
+            await call("attach", t.key, "--thread", threadId);
+          const confirmed = await lookup(current, t.key);
+          if (
+            confirmed.task.id !== t.id ||
+            !confirmed.taskThreads?.some(
+              (r) =>
+                r.taskId === t.id &&
+                r.workspaceId === q.workspaceId &&
+                r.threadId === threadId,
+            )
+          )
+            throw Error();
+          linked = true;
+          await unlink(file(t.id));
+          if (confirmed.task.status === t.status && !confirmed.task.idea) {
+            const updated = result.parse(
+              await call("update", t.key, "--status=in_progress"),
+            ).task;
+            if (updated.id !== t.id || updated.status !== "in_progress")
+              throw Error();
+          } else if (confirmed.task.status !== "in_progress") throw Error();
+          return { threadId, state: "linked" as const };
+        } catch {
+          return {
+            threadId,
+            state: linked
+              ? ("status_pending" as const)
+              : ("unconfirmed" as const),
+          };
+        }
+      });
+    }),
+  );
+  server.handle(attachThread, (input, { paseo }) =>
+    guarded(async () => {
+      const { projectId, threadId, workspaceId, key, updatedAt } =
+        attachThread.input.parse(input);
+      return exclusive(key, async () => {
+        const project = await resolve(projectId, true);
+        const agent = await verifiedAgent(
+          paseo,
+          projectId,
+          workspaceId,
+          threadId,
+        );
+        if (agent.labels?.task && agent.labels.task !== key) throw Error();
+        const data = await lookup(project, key);
+        if (
+          data.task.idea ||
+          data.task.updatedAt !== updatedAt ||
+          !data.taskThreads ||
+          ["done", "canceled"].includes(data.task.status)
+        )
+          throw Error();
+        const present = (d: typeof data) =>
+          d.taskThreads?.some(
+            (r) =>
+              r.taskId === data.task.id &&
+              r.threadId === threadId &&
+              r.workspaceId === workspaceId,
+          );
+        const held = await pending(data.task.id);
+        if (held && held !== threadId) throw Error();
+        if (!present(data)) {
+          const context = z
+            .object({
+              sessionTasks: z.array(
+                z.object({
+                  key: z.string(),
+                  status: z.string(),
+                  idea: z.boolean().optional(),
+                }),
+              ),
+            })
+            .parse(await run(["context", "--json"], threadId));
+          if (
+            context.sessionTasks.some(
+              (t) =>
+                !t.idea &&
+                t.key !== key &&
+                !["done", "canceled"].includes(t.status),
+            )
+          )
+            throw Error();
+          await call("attach", key, "--thread", threadId);
+          if (!present(await lookup(project, key))) throw Error();
+        }
+        if (held) await unlink(file(data.task.id));
+        return { ok: true as const };
+      });
+    }),
+  );
+  server.handle(deskLinks, (input) =>
+    guarded(async () => {
+      const { projectId, threadId, workspaceId } = deskLinks.input.parse(input);
+      const project = await resolve(projectId);
+      const context = z
+        .object({ sessionTasks: z.array(rawTask) })
+        .parse(await run(["context", "--json"], threadId));
+      const keys = context.sessionTasks
+        .filter(
+          (t) =>
+            t.projectId === project.id &&
+            t.key.startsWith(project.prefix + "-"),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.status === "in_progress") -
+              Number(a.status === "in_progress") ||
+            b.updatedAt.localeCompare(a.updatedAt),
+        )
+        .slice(0, 8);
+      const links = [];
+      for (const t of keys) {
+        const d = await lookup(project, t.key);
+        if (
+          d.task.id === t.id &&
+          d.taskThreads?.some(
+            (r) =>
+              r.taskId === t.id &&
+              r.workspaceId === workspaceId &&
+              r.threadId === threadId,
+          )
+        ) {
+          links.push({ ...d.task, idea: !!d.task.idea });
+        }
+      }
+      return deskLinks.output.parse(links);
+    }),
+  );
   server.handle(boardList, (input) =>
     guarded(async () => {
       const { projectId } = boardList.input.parse(input);
@@ -189,7 +500,13 @@ export function registerBoard(server: PluginServerContext, run = cli) {
         access,
         prefix,
         stages,
-        tasks: tasks.map((t) => member(project, t)),
+        tasks: tasks.map((t) => {
+          const parent = tasks.find((p) => p.id === t.parentTaskId);
+          const item = member(project, t);
+          return parent
+            ? { ...item, parentKey: member(project, parent).key }
+            : item;
+        }),
         hasMore: nextCursor !== null,
       });
     }),
@@ -207,7 +524,7 @@ export function registerBoard(server: PluginServerContext, run = cli) {
     guarded(async () => {
       const { projectId, key, requireWrite } = boardShow.input.parse(input);
       const project = await resolve(projectId, requireWrite);
-      const { task, comments } = await lookup(project, key);
+      const { task, comments, taskThreads } = await lookup(project, key);
       const recent = comments
         .filter((c) => c.taskId === task.id && c.body.trim())
         .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
@@ -216,7 +533,15 @@ export function registerBoard(server: PluginServerContext, run = cli) {
           body: c.body.trim().slice(0, 2000),
           createdAt: c.createdAt,
         }));
-      return boardShow.output.parse({ task, comments: recent });
+      return boardShow.output.parse({
+        pending: await pending(task.id),
+        task,
+        comments: recent,
+        idea: task.idea,
+        threads: taskThreads
+          ?.filter((r) => r.taskId === task.id)
+          .map((r) => r.threadId),
+      });
     }),
   );
   server.handle(boardUpdate, (input) =>

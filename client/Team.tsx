@@ -1,3 +1,6 @@
+import { Projects, eligible } from "./Projects";
+import { Control, Linker } from "./Control";
+import { Office } from "./Office";
 import { useEffect, useState, useRef } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import {
@@ -8,6 +11,8 @@ import {
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
 import {
+  attachThread,
+  deskLinks,
   boardList,
   boardShow,
   boardCreate,
@@ -19,7 +24,7 @@ import {
 } from "../shared/board";
 import { Sessions } from "./Sessions";
 import { inScope } from "./activity";
-import { filterTasks, names, order } from "./flow";
+import { filterTasks, names, order, playbooks } from "../shared/flow";
 import { useWorkspace, type WorkspaceRef } from "@getpaseo/plugin/client";
 import { Overview } from "./Overview";
 import { Assignment } from "./Assignment";
@@ -54,12 +59,14 @@ const hero = {
 function Button({
   label,
   action,
+  expanded,
   selected = false,
   disabled = false,
   primary = false,
 }: {
   label: string;
   action: () => void;
+  expanded?: boolean;
   selected?: boolean;
   disabled?: boolean;
   primary?: boolean;
@@ -67,7 +74,7 @@ function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={{ selected, disabled, expanded }}
       disabled={disabled}
       onPress={action}
       style={({ pressed }) => ({
@@ -93,156 +100,138 @@ function Button({
   );
 }
 
-type ChoiceProps = {
-  space: WorkspaceRef;
-  pick: () => void;
-  q: string;
-  theme: PluginScreenProps["theme"];
-};
-function Choice({ space, pick, q, theme }: ChoiceProps) {
-  const w = useWorkspace(space),
-    c = theme.colors;
-  if (
-    !w ||
-    !eligible(w, space.hostId) ||
-    ![w.projectDisplayName, w.name, w.title, w.branch]
-      .join(" ")
-      .toLowerCase()
-      .includes(q.toLowerCase().trim())
-  )
-    return null;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={pick}
-      style={({ pressed }) => ({
-        backgroundColor: pressed ? c.surface2 : c.surface1,
-        padding: 16,
-        borderRadius: 14,
-        gap: 5,
-        borderWidth: 1,
-        borderColor: c.border,
-      })}
-    >
-      <Text style={{ ...title, color: c.foreground }}>
-        {w.projectDisplayName || w.name}
-      </Text>
-      <Text style={{ color: c.foregroundMuted }}>
-        {w.title || w.name} · {w.branch || w.kind} ›
-      </Text>
-    </Pressable>
-  );
-}
-function eligible(
-  w: {
-    hostId: string;
-    projectId: string | null;
-    archivingAt: string | null;
-    background: boolean;
-  },
-  host: string,
-) {
-  return w.hostId === host && !w.background && !w.archivingAt && !!w.projectId;
-}
 export function Team(props: PluginScreenProps) {
-  const { host, theme } = props,
-    c = theme.colors;
+  const { host, theme } = props;
+  const [selection, select] = useState<{
+    host: string;
+    id: string;
+    requested: string;
+    expectedProject?: string;
+  } | null>(null);
+  const requested = props.params?.workspaceId ?? "";
+  const active =
+    selection?.host === host.id && selection.requested === requested
+      ? selection
+      : null;
+  const id = active?.id ?? requested;
+  const expectedProject = active?.expectedProject;
   const spaces = useWorkspaces({
     hosts: [host.id],
-    where: (w) => eligible(w, host.id),
-    orderBy: ["lastPromptAt", "desc"],
+    where: (w) =>
+      eligible(w, host.id) &&
+      w.id === id &&
+      (!expectedProject || w.projectId === expectedProject),
   });
-  const [chosen, select] = useState<string | null>(null),
-    [q, find] = useState("");
-  const current =
-    spaces.find((w) => w.id === (chosen ?? props.params?.workspaceId)) ??
-    (chosen === null && spaces.length === 1 ? spaces[0] : undefined);
+  const current = spaces.find((w) => w.id === id && w.hostId === host.id);
+  const enter = (id: string, expectedProject?: string) =>
+    select({ host: host.id, id, requested, expectedProject });
   if (current)
     return (
       <Bound
         key={current.key}
         {...props}
         space={current}
-        change={() => {
-          select("");
-          find("");
-        }}
+        enter={enter}
+        expectedProject={expectedProject}
+        change={() => enter("")}
       />
     );
-  return (
-    <ScrollView
-      style={{ backgroundColor: c.surface0, flex: 1 }}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View
-        style={{
-          maxWidth: 860,
-          width: "100%",
-          alignSelf: "center",
-          padding: 20,
-          gap: 12,
-        }}
-      >
-        <View style={hero}>
-          <Text style={{ ...tag, color: mint }}>TEAM KIT</Text>
-          <Text
-            accessibilityRole="header"
-            style={{ fontSize: 27, fontWeight: "700", color: "white" }}
-          >
-            Choose a workspace
-          </Text>
-          <Text style={{ color: ice, lineHeight: 21 }}>
-            {spaces.length
-              ? "Tasks belong to the project. Agent sessions and new assignments stay in the workspace you choose."
-              : "Open a project in Paseo to see its workspaces here."}
-          </Text>
-        </View>
-        {!!spaces.length && (
-          <TextInput
-            value={q}
-            onChangeText={find}
-            placeholder="Search projects and branches"
-            accessibilityLabel="Search projects and branches"
-            placeholderTextColor={c.foregroundMuted}
-            style={{
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: c.border,
-              color: c.foreground,
-              padding: 13,
-              minHeight: 46,
-            }}
-          />
-        )}
-        {spaces.map((space) => (
-          <Choice
-            key={space.key}
-            {...{ space, q, theme }}
-            pick={() => select(space.id)}
-          />
-        ))}
-      </View>
-    </ScrollView>
-  );
+  return <Projects key={host.id} {...{ host, theme, enter }} missing={!!id} />;
 }
 type BoundProps = PluginScreenProps & {
   space: WorkspaceRef;
   change: () => void;
+  enter: (id: string, expectedProject?: string) => void;
+  expectedProject?: string;
 };
 function Bound(props: BoundProps) {
   const w = useWorkspace(props.space);
-  if (!w || !eligible(w, props.host.id) || !w.projectId)
-    return <Button label="Choose workspace" action={props.change} />;
+  if (
+    !w ||
+    w.id !== props.space.id ||
+    !eligible(w, props.host.id) ||
+    !w.projectId ||
+    (props.expectedProject && w.projectId !== props.expectedProject)
+  )
+    return (
+      <Projects
+        host={props.host}
+        theme={props.theme}
+        enter={props.enter}
+        missing
+      />
+    );
   return (
     <Dashboard
-      key={w.projectId}
+      key={JSON.stringify([w.projectId, w.id])}
       {...props}
       projectId={w.projectId}
       project={w.projectDisplayName || w.name}
-      workspaceName={w.title || w.name}
+      workspaceName={[w.title || w.name, w.branch].filter(Boolean).join(" · ")}
     />
   );
 }
+function Sibling({
+  host,
+  theme,
+  space,
+  projectId,
+  choose,
+}: Pick<BoundProps, "host" | "theme" | "space"> & {
+  projectId: string;
+  choose: (id: string) => void;
+}) {
+  const w = useWorkspace(space);
+  const running = useAgents({
+    hosts: [host.id],
+    where: (a) => inScope(a, host.id, space.id) && a.status === "running",
+  });
+  const attention = useAgents({
+    hosts: [host.id],
+    where: (a) =>
+      inScope(a, host.id, space.id) &&
+      (a.status === "error" || a.attentionReason === "permission"),
+  });
+  if (
+    !w ||
+    w.id !== space.id ||
+    w.projectId !== projectId ||
+    !eligible(w, host.id)
+  )
+    return null;
+  const name = [w.title || w.name, w.branch].filter(Boolean).join(" · ");
+  const active = new Set(running.map((a) => a.id)).size;
+  const alerts = new Set(attention.map((a) => a.id)).size;
+  const counts = `${active} running · ${alerts} ${alerts === 1 ? "needs" : "need"} attention`;
+  const c = theme.colors;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Switch to ${name}, ${counts}`}
+      onPress={() => choose(space.id)}
+      style={({ pressed }) => ({
+        ...row,
+        minHeight: 48,
+        padding: 10,
+        borderRadius: 10,
+        backgroundColor: pressed ? c.surface2 : c.surface1,
+      })}
+    >
+      <Text
+        style={{
+          color: c.foreground,
+          fontWeight: "600",
+          flexGrow: 1,
+          flexShrink: 1,
+        }}
+      >
+        {name}
+      </Text>
+      <Text style={{ color: c.foregroundMuted }}>{counts}</Text>
+    </Pressable>
+  );
+}
+
 type Board = {
   tasks: BoardTask[];
   stages: string[];
@@ -250,7 +239,13 @@ type Board = {
   prefix: string;
   access: string;
 };
-type Detail = { task: BoardTask; comments: BoardComment[] };
+type Detail = {
+  pending?: string;
+  threads?: string[];
+  idea?: boolean;
+  task: BoardTask;
+  comments: BoardComment[];
+};
 function Dashboard(
   props: BoundProps & {
     projectId: string;
@@ -272,7 +267,9 @@ function Dashboard(
     where: (s) => inScope(s, host.id, id),
   });
   const count = new Set(refs.map((r) => r.id)).size;
-  const list = useRpc(boardList),
+  const attach = useRpc(attachThread),
+    findLinks = useRpc(deskLinks),
+    list = useRpc(boardList),
     show = useRpc(boardShow),
     create = useRpc(boardCreate),
     update = useRpc(boardUpdate),
@@ -282,6 +279,7 @@ function Dashboard(
     [detail, inspect] = useState<Detail>(),
     [filter, focus] = useState(""),
     [query, search] = useState("");
+  const [uncertain, setUncertain] = useState(false);
   const [creating, compose] = useState(false),
     [subject, write] = useState(""),
     [goal, describe] = useState("");
@@ -354,10 +352,40 @@ function Dashboard(
     });
   }
   const task = detail?.task;
+  const [expanded, expand] = useState(false);
+  const candidates = useWorkspaces({
+    hosts: [host.id],
+    where: (w) =>
+      eligible(w, host.id) && w.projectId === projectId && w.id !== id,
+  });
+  const siblings = Array.from(
+    new Map(
+      candidates
+        .filter((w) => w.hostId === host.id && w.id && w.id !== id)
+        .map((w) => [w.id, w]),
+    ).values(),
+  );
+  const switchLocked =
+    busy ||
+    creating ||
+    !!task ||
+    !!note ||
+    !!subject ||
+    !!goal ||
+    uncertain ||
+    !!detail?.pending;
+  const showSiblings = online && siblings.length > 0;
+  const openSiblings = showSiblings && !switchLocked && expanded;
+  useEffect(() => {
+    if (switchLocked || !showSiblings) expand(false);
+  }, [switchLocked, showSiblings]);
+
   const linked = useAgents({
     hosts: [host.id],
     where: (s) =>
-      inScope(s, host.id, id) && !!task && s.labels?.task === task.key,
+      inScope(s, host.id, id) &&
+      !!task &&
+      (s.labels?.task === task.key || !!detail?.threads?.includes(s.id)),
   });
   const owners = [
     ...new Map(
@@ -374,7 +402,8 @@ function Dashboard(
   const stale =
     !!task &&
     tasks.find((t) => t.key === task.key)?.updatedAt !== task.updatedAt;
-  const blocked = board?.access !== "write" || busy || !stamp || stale;
+  const blocked =
+    !!detail?.idea || board?.access !== "write" || busy || !stamp || stale;
   async function move(change: { status?: BoardStatus; stage?: string | null }) {
     if (!task || blocked) return;
     await run(async () => {
@@ -394,14 +423,10 @@ function Dashboard(
 
   async function started(agentId: string) {
     if (!task) return;
+    navigation?.openAgent({ serverId: host.id, agentId });
     await run(async () => {
-      try {
-        await update({ projectId, key: task.key, status: "in_progress" });
-        inspect(await show({ projectId, key: task.key }));
-        await refresh();
-      } finally {
-        navigation?.openAgent({ serverId: host.id, agentId });
-      }
+      inspect(await show({ projectId, key: task.key }));
+      await refresh();
     });
   }
   const panel = {
@@ -449,6 +474,26 @@ function Dashboard(
   const form = (
     <View style={panel}>
       <Text style={heading}>New task</Text>
+      <Text style={muted}>
+        {project} / {workspaceName} · {board?.prefix}
+      </Text>
+      {!goal && (
+        <>
+          <Text style={muted}>
+            Start with a brief or write your own. Edit the steps before saving.
+          </Text>
+          <View style={row}>
+            {playbooks.map((b) => (
+              <Button
+                key={b.name}
+                label={b.name}
+                disabled={busy}
+                action={() => describe(b.brief)}
+              />
+            ))}
+          </View>
+        </>
+      )}
       {field("Task title", subject, write, 200)}
       {field(
         "Goal, constraints and what counts as done",
@@ -462,19 +507,52 @@ function Dashboard(
         agent.
       </Text>
       <View style={row}>
+        {uncertain && !busy && (
+          <View style={{ gap: 6 }}>
+            <Text accessibilityRole="alert" style={muted}>
+              The task may already exist. Check Tasks before creating another
+              copy.
+            </Text>
+            {tasks
+              .filter((t) => t.title === subject.trim())
+              .map((t) => (
+                <Button
+                  key={t.key}
+                  label={"Open existing " + t.key}
+                  action={() => {
+                    setUncertain(false);
+                    write("");
+                    describe("");
+                    open(t.key);
+                  }}
+                />
+              ))}
+            <Button
+              label="I checked Tasks and found no copy"
+              disabled={!stamp}
+              action={() => setUncertain(false)}
+            />
+          </View>
+        )}
         <Button
           primary
           label={busy ? "Saving…" : "Create task"}
           disabled={
-            board?.access !== "write" || busy || !stamp || !subject.trim()
+            board?.access !== "write" ||
+            busy ||
+            !stamp ||
+            uncertain ||
+            !subject.trim()
           }
           action={() =>
             run(async () => {
+              setUncertain(true);
               const t = await create({
                 projectId,
                 title: subject.trim(),
                 description: goal.trim(),
               });
+              setUncertain(false);
               write("");
               describe("");
               compose(false);
@@ -490,6 +568,7 @@ function Dashboard(
           disabled={busy}
           action={() => {
             compose(false);
+            setUncertain(false);
             write("");
             describe("");
           }}
@@ -506,7 +585,7 @@ function Dashboard(
           </Text>
           <Button
             label="Close"
-            disabled={busy}
+            disabled={busy || !!note}
             action={() => {
               inspect(undefined);
 
@@ -519,7 +598,27 @@ function Dashboard(
           {task.description || "No description yet."}
         </Text>
         {stale && (
-          <Button label="Reload updated task" action={() => open(task.key)} />
+          <Button
+            label="Reload updated task"
+            disabled={!!note}
+            action={() => open(task.key)}
+          />
+        )}
+        {detail?.idea && (
+          <Text style={muted}>Proposal awaiting approval in Tasks.</Text>
+        )}
+        {detail.pending && (
+          <Text accessibilityRole="alert" style={muted}>
+            A start is awaiting confirmation. Check the workspace for session{" "}
+            {detail.pending.slice(0, 8)} before linking it. Another start is
+            blocked.
+          </Text>
+        )}
+        {!owners.length && !!detail?.threads?.length && (
+          <Text style={muted}>
+            Existing thread attached outside this active session list. Check
+            Tasks before assigning.
+          </Text>
         )}
         {!!owners.length && (
           <View style={hero}>
@@ -544,7 +643,33 @@ function Dashboard(
             </Text>
           </View>
         )}
+        {!blocked && !["done", "canceled"].includes(task.status) && (
+          <Linker
+            taskKey={task.key}
+            pending={detail.pending}
+            key={task.key}
+            scope={{ host: host.id, workspace: id }}
+            existing={detail.threads ?? []}
+            disabled={busy || !!note}
+            attach={(threadId) =>
+              run(async () => {
+                await attach({
+                  projectId,
+                  threadId,
+                  workspaceId: id,
+                  key: task.key,
+                  updatedAt: task.updatedAt,
+                });
+                inspect(await show({ projectId, key: task.key }));
+                await refresh();
+              })
+            }
+          />
+        )}
         {!owners.length &&
+          !detail?.threads?.length &&
+          !detail?.idea &&
+          !detail.pending &&
           (task.status === "todo" || task.status === "backlog") && (
             <Assignment
               key={task.key + task.updatedAt}
@@ -601,12 +726,20 @@ function Dashboard(
               })
             }
           />
+          {!!note && (
+            <Button
+              label="Discard draft"
+              disabled={busy}
+              action={() => edit("")}
+            />
+          )}
           <Button
             label="Handoff template"
             disabled={!!note || busy}
             action={() =>
               edit(
-                "Previous writer stopped?\nFiles and checks reviewed\nRemaining risks\nNext owner and action",
+                task.key +
+                  " · Handoff draft\nPrevious writer and stop confirmation\nLast verified revision and files\nChecks and evidence\nPending approvals and risks\nNext owner and first action",
               )
             }
           />
@@ -638,7 +771,10 @@ function Dashboard(
       focus={focus}
       stamp={stamp}
       hasMore={board.hasMore}
-      onNew={() => compose(true)}
+      onNew={() => {
+        toggleSessions(false);
+        compose(true);
+      }}
       disabled={busy || !stamp || board.access !== "write" || creating}
       project={project}
     />
@@ -705,7 +841,7 @@ function Dashboard(
   );
   const newTaskButton = (
     <>
-      {!!tasks.length && !creating && (
+      {board?.access === "write" && !creating && (
         <Button
           primary
           label="New task"
@@ -771,12 +907,24 @@ function Dashboard(
               flexGrow: 1,
             }}
           >
-            Team Kit
+            {project}
           </Text>
+          {showSiblings && (
+            <Button
+              label="Project workspaces"
+              expanded={openSiblings}
+              disabled={switchLocked}
+              action={() => {
+                if (!switchLocked && !lock.current) expand((value) => !value);
+              }}
+            />
+          )}
           <Button
             label={wide ? "Switch workspace" : "Switch"}
-            disabled={busy || !!note || !!subject || !!goal}
-            action={props.change}
+            disabled={switchLocked}
+            action={() => {
+              if (!switchLocked && !lock.current) props.change();
+            }}
           />
           {online && (
             <>
@@ -796,9 +944,24 @@ function Dashboard(
         </View>
 
         <Text style={muted}>
-          {project} / {workspaceName}
+          {workspaceName} · {props.host.label || "Local host"}
           {board?.prefix ? "   ·   " + board.prefix : ""}
         </Text>
+        {openSiblings && (
+          <View style={{ gap: 4 }}>
+            {siblings.map((sibling) => (
+              <Sibling
+                key={sibling.key}
+                space={sibling}
+                {...{ host, theme, projectId }}
+                choose={(target) => {
+                  if (!switchLocked && !lock.current)
+                    props.enter(target, projectId);
+                }}
+              />
+            ))}
+          </View>
+        )}
         {(!!note || !!subject || !!goal) && (
           <Text style={muted}>
             Save or discard your draft before switching workspaces.
@@ -819,6 +982,76 @@ function Dashboard(
               </Text>
             )}
 
+            {board?.access === "write" &&
+              !creating &&
+              !task &&
+              !tasks.length && (
+                <View style={panel}>
+                  <Text style={heading}>What do you want to accomplish?</Text>
+                  <View
+                    style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+                  >
+                    {playbooks.map((b) => (
+                      <Pressable
+                        accessibilityRole="button"
+                        key={b.name}
+                        disabled={busy || !stamp}
+                        onPress={() => {
+                          describe(b.brief);
+                          compose(true);
+                          toggleSessions(false);
+                        }}
+                        style={({ pressed }) => ({
+                          flexBasis: 210,
+                          flexGrow: 1,
+                          borderRadius: 12,
+                          backgroundColor: pressed ? c.surface2 : navy,
+                          padding: 14,
+                          gap: 5,
+                        })}
+                      >
+                        <Text style={{ fontWeight: "700", color: mint }}>
+                          {b.name} ↗
+                        </Text>
+                        <Text style={{ color: ice }}>{b.hint}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Text style={muted}>
+                    Choose a starting point to draft a task. You’ll preview the
+                    agent’s instructions before starting.
+                  </Text>
+                </View>
+              )}
+            {!creating && !task && (
+              <Office
+                {...props}
+                workspaceId={id}
+                refs={refs}
+                findLinks={board?.prefix && stamp ? findLinks : undefined}
+                projectId={projectId}
+                stamp={stamp}
+                tasks={tasks}
+                locked={busy || !stamp || !!note || !!subject || !!goal}
+                open={(key) => {
+                  toggleSessions(false);
+                  open(key);
+                }}
+              />
+            )}
+            {board?.prefix && !creating && !task && (
+              <Control
+                scope={{ host: host.id, workspace: id }}
+                projectId={projectId}
+                tasks={tasks}
+                stamp={stamp}
+                locked={busy || !stamp || !!note || !!goal || !!subject}
+                open={(key) => {
+                  toggleSessions(false);
+                  open(key);
+                }}
+              />
+            )}
             {board && board.access !== "write" && (
               <View style={panel}>
                 <Text style={heading}>

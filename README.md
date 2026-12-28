@@ -36,3 +36,31 @@ npm ci --ignore-scripts
 npm run typecheck
 npm test
 ```
+
+## Virtual office
+
+![Office with sample agents](media/office.png)
+
+Open Team Kit and select a project and workspace. Multiple workspaces under one project share a board. Each room shows up to four visible sessions on the selected host and workspace. Use the floor control for larger teams. Select a desk to zoom in, rotate in quarter turns or use Compact view. Animate is opt-in. Motion indicates recent running status, never a specific tool operation or proof of progress.
+
+The session title opens its native thread. The task below opens the inspector. A desk can show a task label plus up to eight verified native attachments, prioritizing active work. Pending proposals remain read-only. Use Link an existing session on an editable task to attach a thread without sending it a prompt. A new assignment requires a preview and manual start. If delivery is uncertain, check the original thread and Tasks before attempting another launch.
+
+Mission control shows the review queue, parent and child relationships on the current board page, provider capacity and session usage. Capacity uses the lowest reported remaining percentage from a unique recent provider report. Confirm account-specific limits in Paseo Usage. Session readings are optional and may cover different time intervals. A handoff note records evidence and does not transfer control or stop a writer.
+
+[Mobile preview with synthetic data](media/office-mobile.png)
+
+### Browser regression checks
+
+Run `node test/browser/run.cjs` with Chrome installed and esbuild, playwright-core, react-native-web and react-dom available to Node. The harness substitutes a synthetic host and board. It exercises the dashboard at four widths without starting a live session or editing a real task.
+
+## Local project picker and assignment workflow
+
+[Project picker preview](media/projects.png) · [Workspace switcher preview](media/switching.png)
+
+Search by project, workspace or branch. **All** shows every matching workspace. **Running** narrows the matches to workspaces with a running session. **Needs attention** shows matches with a session in error or waiting for permission. Clearing the search keeps the active filter.
+
+Expand a project to compare activity, then enter a workspace. In the office, choose **Project workspaces** to switch to another workspace in the same project. The board stays shared, while the session list changes to the selected workspace. Filtering and switching never start a session. An unavailable shortcut returns you to the picker. This view leaves the native workspace list intact.
+
+Choose **New task** or start from a brief on an empty board. Discover, Design, Build, Verify, Launch and Maintain each fill in an editable goal. Add your product details before saving. Launch drafts a readiness review and rollback plan. Select a role, provider and model and review the full prompt. Roles guide the agent through instructions and do not enforce permissions.
+
+Only **Start assignment** requests a session. Team Kit checks the reviewed task and workspace again on the host. A pending receipt under `~/.local/state/paseo-team-kit/starts` blocks another Team Kit start for that task until attachment is confirmed. If delivery is uncertain, inspect the original workspace and Tasks. Link the matching thread if present. Leave unresolved deliveries on hold. This safeguard cannot prevent independent launches outside Team Kit.

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, Text, View, type ViewStyle } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import type { BoardStatus, BoardTask } from "../shared/board";
-import { names } from "./flow";
+import { names } from "../shared/flow";
 
 const mint = "#65dfc0";
 const navy = "#162338";

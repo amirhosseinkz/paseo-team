@@ -4,7 +4,7 @@ const {
   assignment,
   availableProviders,
   filterTasks,
-} = require("./client/flow");
+} = require("./shared/flow");
 
 const task = {
   key: "APP-12",
@@ -81,4 +81,15 @@ test("filters prioritize blockers without reordering the input", () => {
   assert.equal(filterTasks(all, "", "keyBOARD")[0].status, "on_hold");
   assert.deepEqual(filterTasks(all, "todo", task.key), [task]);
   assert.equal(all[0].status, "todo");
+});
+
+test("role changes the reviewed prompt but cannot create a second launch key", () => {
+  const reviewer = assignment(task, "demo", "large", "reviewer");
+  assert.equal(reviewer.labels.role, "reviewer");
+  assert.match(reviewer.prompt, /Read-only review/);
+  assert.equal(
+    reviewer.idempotencyKey,
+    assignment(task, "demo", "large", "builder").idempotencyKey,
+  );
+  assert.throws(() => assignment(task, "demo", "large", "unknown"));
 });

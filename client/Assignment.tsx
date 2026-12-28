@@ -7,8 +7,8 @@ import {
   type PluginScreenProps,
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
-import { boardShow, type BoardTask } from "../shared/board";
-import { assignment, availableProviders } from "./flow";
+import { startAssignment, boardShow, type BoardTask } from "../shared/board";
+import { assignment, availableProviders, roles, type Role } from "../shared/flow";
 
 type Props = Pick<PluginScreenProps, "host" | "theme"> & {
   task: BoardTask;
@@ -59,12 +59,14 @@ function Picker({
   cwd,
 }: Props & { projectId: string; cwd: string }) {
   const paseo = usePaseo();
-  const show = useRpc(boardShow);
+  const show = useRpc(boardShow),
+    launch = useRpc(startAssignment);
   const [providers, setProviders] = useState<
     ReturnType<typeof availableProviders>
   >([]);
   const [revision, refresh] = useState(0);
   const [provider, selectProvider] = useState("");
+  const [role, setRole] = useState<Role>("builder");
   const [model, selectModel] = useState("");
   const [preview, setPreview] = useState<ReturnType<typeof assignment>>();
   const [message, setMessage] = useState("");
@@ -125,6 +127,10 @@ function Picker({
       });
       if (
         !active.current ||
+        latest.idea ||
+        latest.pending ||
+        !latest.threads ||
+        latest.threads.length ||
         latest.task.updatedAt !== task.updatedAt ||
         latest.task.status !== task.status ||
         latest.task.key !== task.key ||
@@ -145,22 +151,33 @@ function Picker({
 
     // Once creation is attempted, keep the launch locked even if the reply is lost.
     setMessage("Starting session…");
-    let id: string;
     try {
-      const agent = await paseo.workspaces.ref(space).agents.create(preview);
-      id = agent.id;
-    } catch {
+      const result = await launch({
+        projectId,
+        workspaceId: space.id,
+        directory: cwd,
+        task,
+        provider,
+        model,
+        role,
+        preview: preview.prompt,
+      });
+      if (!active.current) return;
+      if (result.state === "unconfirmed") {
+        setMessage(
+          "Delivery unconfirmed. Refresh and inspect the task and workspace before taking any further action.",
+        );
+        return;
+      }
       setMessage(
-        "Start unconfirmed. Check workspace sessions before trying again.",
+        result.state === "linked"
+          ? "Session linked."
+          : "Session linked. Check the board status.",
       );
-      return;
-    }
-    try {
-      await onStarted(id);
-      setMessage("Session started.");
+      await onStarted(result.threadId);
     } catch {
       setMessage(
-        "Session " + id + " started. Check the task link before continuing.",
+        "Start blocked or unconfirmed. Check existing sessions and refresh the task. Do not repeat an uncertain launch.",
       );
     }
   }
@@ -200,6 +217,23 @@ function Picker({
   const ink = { color: colors.foreground };
   return (
     <View style={{ gap: 10 }}>
+      <Text style={ink}>Agent role</Text>
+      <View style={row}>
+        {(Object.keys(roles) as Role[]).map((r) =>
+          button(
+            r[0].toUpperCase() + r.slice(1),
+            () => {
+              setRole(r);
+              setPreview(undefined);
+            },
+            r === role,
+            "role-" + r,
+          ),
+        )}
+      </View>
+      <Text style={ink}>
+        {roles[role]} The role guides the prompt. Host permissions still apply.
+      </Text>
       <Text style={ink}>Provider on {host.label}</Text>
       <View style={row}>
         {providers.map((p) =>
@@ -244,7 +278,7 @@ function Picker({
         !preview &&
         button("Preview assignment", () => {
           setMessage("");
-          setPreview(assignment(task, provider, model));
+          setPreview(assignment(task, provider, model, role));
         })}
       {preview && (
         <>
@@ -259,6 +293,10 @@ function Picker({
             {preview.prompt}
           </Text>
           <View style={row}>
+            <Text style={ink}>
+              Starting creates a session, attaches it to this task and requests
+              In progress. Provider charges may apply.
+            </Text>
             {button("Cancel", () => setPreview(undefined))}
             {button("Start assignment", start, true)}
           </View>
