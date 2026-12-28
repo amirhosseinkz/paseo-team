@@ -1,0 +1,99 @@
+import { defineRpc } from "@getpaseo/plugin";
+import { z } from "zod";
+
+export const boardStatuses = [
+  "backlog",
+  "todo",
+  "in_progress",
+  "on_hold",
+  "in_review",
+  "done",
+  "canceled",
+] as const;
+export type BoardStatus = (typeof boardStatuses)[number];
+const status = z.enum(boardStatuses);
+const projectId = z
+  .string()
+  .min(1)
+  .max(256)
+  .regex(/^[^\s\x00-\x1f\x7f]+$/);
+export const boardPrefix = z.string().regex(/^[A-Z][A-Z0-9]{0,9}$/);
+const key = z.string().regex(/^[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,8}$/);
+const text = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .regex(/^[^\0]*$/);
+const stage = text(80).trim().min(1);
+const title = text(200).trim().min(1);
+const description = text(4000);
+const body = text(2000).trim().min(1);
+const task = z.object({
+  key,
+  title,
+  description,
+  status,
+  stage: stage.nullable(),
+  updatedAt: z.iso.datetime(),
+});
+const comment = z.object({ body, createdAt: z.iso.datetime() });
+export type BoardTask = z.infer<typeof task>;
+export type BoardComment = z.infer<typeof comment>;
+
+export const boardStages = z.array(stage).max(50);
+export const boardList = defineRpc({
+  name: "team.board.list",
+  input: z.strictObject({ projectId }),
+  output: z.discriminatedUnion("access", [
+    z.strictObject({
+      access: z.enum(["unlinked", "ambiguous"]),
+      prefix: z.literal(""),
+      tasks: z.tuple([]),
+      stages: z.tuple([]),
+      hasMore: z.literal(false),
+    }),
+    z.strictObject({
+      access: z.enum(["readonly", "write"]),
+      prefix: boardPrefix,
+      tasks: z.array(task).max(100),
+      stages: boardStages,
+      hasMore: z.boolean(),
+    }),
+  ]),
+});
+export type BoardAccess = z.infer<typeof boardList.output>["access"];
+export const boardCreate = defineRpc({
+  name: "team.board.create",
+  input: z.strictObject({
+    projectId,
+    title,
+    description: description.optional(),
+  }),
+  output: task,
+});
+export const boardUpdate = defineRpc({
+  name: "team.board.update",
+  input: z
+    .strictObject({
+      projectId,
+      key,
+      status: status.optional(),
+      stage: stage.nullable().optional(),
+    })
+    .refine((v) => v.status !== undefined || v.stage !== undefined),
+  output: task,
+});
+export const boardShow = defineRpc({
+  name: "team.board.show",
+  input: z.strictObject({
+    projectId,
+    key,
+    requireWrite: z.boolean().optional(),
+  }),
+  output: z.strictObject({ task, comments: z.array(comment).max(10) }),
+});
+export const boardComment = defineRpc({
+  name: "team.board.comment",
+  input: z.strictObject({ projectId, key, body }),
+  output: z.strictObject({ ok: z.literal(true) }),
+});

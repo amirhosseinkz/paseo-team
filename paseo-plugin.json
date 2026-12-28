@@ -1,0 +1,6 @@
+{
+  "id": "team-kit",
+  "name": "Team Kit",
+  "description": "Manage tasks, assign agents and review work across Paseo workspaces.",
+  "requirements": { "paseo": ">=0.22.0" }
+}
