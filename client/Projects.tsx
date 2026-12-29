@@ -403,7 +403,9 @@ export function Projects({
   theme,
   enter,
   missing,
+  guide,
 }: {
+  guide?: React.ReactNode;
   enter: (id: string, projectId: string) => void;
   missing: boolean;
   navigation?: PluginScreenProps["navigation"];
@@ -642,6 +644,12 @@ export function Projects({
             )}
           </View>
         </View>
+        {guide}
+        {!online && (
+          <Text accessibilityLiveRegion="polite" style={{ color: c.foreground }}>
+            Host offline. Reconnect in Paseo to see current activity.
+          </Text>
+        )}
         {online && inbox.size > 0 && (
           <View style={{ gap: 8 }}>
             <AttentionInbox

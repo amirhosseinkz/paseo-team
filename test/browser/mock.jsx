@@ -176,6 +176,8 @@ export const useRpc = (rpc) => async (q) => {
     case "capacity":
       return [{ provider: "Demo", remaining: 12, reset: null }];
     case "list":
+      if (window.boardAccess)
+        return { access: window.boardAccess, prefix: "", stages: [], tasks: [], hasMore: false };
       return {
         prefix: "DEMO",
         stages: [],

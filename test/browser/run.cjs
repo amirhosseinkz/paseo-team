@@ -1027,6 +1027,39 @@ async function checkPicker(browser, width) {
       await firstRun.evaluate(() => [window.started, window.writes]),
       [0, []],
     );
+    const keyButton = (name) => firstRun.getByRole("button", { name, exact: true }).first().press("Enter");
+    await keyButton("Getting started");
+    await firstRun.getByText(notice, { exact: true }).waitFor();
+    await firstRun.getByText(/People with host access/).waitFor();
+    await firstRun.evaluate(() => { window.boardAccess = "unlinked"; });
+    await firstRun.getByLabel("Search projects").fill("main");
+    await keyButton("Enter Studio / Main / main");
+    await firstRun.getByText("Connect Tasks", { exact: true }).waitFor();
+    for (const [access, heading] of [
+      ["ambiguous", "Multiple linked boards"],
+      [null, "Read-only board"],
+    ]) {
+      assert.equal(await firstRun.getByText("New task", { exact: true }).count(), 0);
+      await firstRun.evaluate(value => {
+        window.boardAccess = value;
+        window.readonly = !value;
+      }, access);
+      await keyButton("Refresh");
+      await firstRun.getByText(heading, { exact: true }).waitFor();
+    }
+    await firstRun.evaluate(() => { window.readonly = false; window.single = true; });
+    await keyButton("Refresh");
+    await firstRun.getByText("How it works", { exact: true }).waitFor();
+    await firstRun.evaluate(() => { window.single = false; });
+    await keyButton("Refresh");
+    await keyButton("Task map");
+    await keyButton("Expand DEMO-1");
+    await keyButton("Open DEMO-4, New assignment, Ready");
+    await keyButton("demo");
+    await keyButton("Model M");
+    await keyButton("Preview assignment");
+    await firstRun.getByRole("button", { name: "Start assignment", exact: true }).waitFor();
+    assert.deepEqual(await firstRun.evaluate(() => [window.started, window.writes]), [0, []]);
     await firstRun.close();
     console.log("first-run OK");
     for (const width of [320, 390, 1024, 1180]) {

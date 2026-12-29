@@ -17,3 +17,9 @@
 A preview checks whether another Team Kit assignment owns this checkout. Every role can write, including a reviewer. Use an independent worktree for parallel work. For sequential work, confirm delivery and close the previous session in Paseo after its background work finishes. Cancel the preview and open it again to refresh the check.
 
 A board move, idle session or missing reply keeps the reservation. If a launch was interrupted, inspect the original workspace and task. Link only a confirmed matching thread. Leave uncertain deliveries on hold. If the owner cannot be verified, ask the host operator to investigate before retrying.
+
+## First assignment
+
+Use **Getting started** on the project chooser to reopen the guide. Search for the project and choose the workspace where the agent should run. If **Connect Tasks** appears, link one board in Tasks and press **Refresh**. Resolve multiple links before continuing. On a read-only board, check that automatic starts are off.
+
+Choose a ready task or explicitly save a new one. Select the role, provider and model, then choose **Preview assignment**. Review the directory, provider and prompt. Cancel to leave without starting. **Start assignment** requests a session and may incur provider charges. Inspect the work and handle permission requests in the original Paseo thread.

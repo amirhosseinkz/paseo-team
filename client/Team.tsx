@@ -117,6 +117,9 @@ function FirstRunNotice({
       <Text style={{ color: c.foreground, fontSize: 15, lineHeight: 21 }}>
         Choose a workspace, then select a task to preview an assignment. A session opens only when you choose Start assignment.
       </Text>
+      <Text style={{ color: c.foreground, lineHeight: 21 }}>
+        People with host access can read board data. Keep credentials and private evidence off the board.
+      </Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Skip first run"
@@ -171,11 +174,10 @@ export function Team(props: PluginScreenProps) {
       (!expectedProject || w.projectId === expectedProject),
   });
   const current = spaces.find((w) => w.id === id && w.hostId === host.id);
-  const enter = (id: string, expectedProject?: string) =>
-    {
-      if (id) dismissWelcome();
-      select({ host: host.id, id, requested, expectedProject });
-    };
+  const enter = (id: string, expectedProject?: string) => {
+    if (id) dismissWelcome();
+    select({ host: host.id, id, requested, expectedProject });
+  };
   if (current)
     return (
       <Bound
@@ -188,17 +190,19 @@ export function Team(props: PluginScreenProps) {
       />
     );
   return (
-    <>
-      {firstRun && (
+    <Projects
+      key={host.id}
+      {...{ host, theme, enter }}
+      navigation={props.navigation}
+      missing={!!id}
+      guide={firstRun ? (
         <FirstRunNotice theme={theme} onSkip={dismissWelcome} />
+      ) : (
+        <View style={row}>
+          <Button label="Getting started" action={() => setFirstRun(true)} />
+        </View>
       )}
-      <Projects
-        key={host.id}
-        {...{ host, theme, enter }}
-        navigation={props.navigation}
-        missing={!!id}
-      />
-    </>
+    />
   );
 }
 type BoundProps = PluginScreenProps & {
