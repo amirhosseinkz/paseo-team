@@ -264,3 +264,31 @@ export const releaseDecision = defineRpc({
     body: body.optional(),
   }),
 });
+
+const stepId = z.number().int().positive();
+const managedPlan = z.strictObject({
+  revision: stepId, confirmed: z.literal(true), next: stepId,
+  goal: planBrief.shape.goal, workspacePractice: text(500),
+  steps: z.array(z.strictObject({
+    id: stepId, after: z.array(stepId).max(49), boardKey: key,
+    workspace: projectId, role: startAssignment.input.shape.role,
+    provider: startAssignment.input.shape.provider, model: startAssignment.input.shape.model,
+    ...planBrief.pick({ title: true, acceptance: true, owner: true, practice: true,
+      skills: true, reviewer: true }).shape,
+  })).min(1).max(50),
+});
+export const managed = defineRpc({
+  name: "team.board.managed",
+  input: z.strictObject({
+    projectId, workspaceId: projectId, directory: text(4096).min(1),
+    action: z.enum(["approve", "status", "pause", "resume", "stop"]),
+    runId: z.string().uuid().optional(),
+    scope: z.strictObject({ plan: managedPlan, tasks: z.array(task).min(1).max(50) }).optional(),
+  }),
+  output: z.object({
+    runId: z.string().uuid().optional(), revision: z.number(), completed: z.number(),
+    keys: z.array(key), state: z.enum(["idle","running","paused","held","stopped","complete"]),
+    message: z.string(), threadId: z.string().optional(),
+  }),
+});
+export type ManagedStatus = z.infer<typeof managed.output>;

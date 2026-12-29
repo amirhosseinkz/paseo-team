@@ -1,3 +1,4 @@
+import { ManagedRun } from "./ManagedRun";
 import { Projects, eligible } from "./Projects";
 import { Control, Linker } from "./Control";
 import { Office } from "./Office";
@@ -131,7 +132,7 @@ function FirstRunNotice({
   return (
     <View style={{ gap: 8, padding: 16 }}>
       <Text style={{ color: c.foreground, fontSize: 15, lineHeight: 21 }}>
-        Choose a workspace, then select a task to preview an assignment. A session opens only when you choose Start assignment.
+        Choose a workspace, then select a task to preview an assignment. Start one assignment or approve a linked plan for managed execution.
       </Text>
       <Text style={{ color: c.foreground, lineHeight: 21 }}>
         People with host access can read board data. Keep credentials and private evidence off the board.
@@ -1402,6 +1403,8 @@ function Dashboard(
           {board?.prefix ? "   ·   " + board.prefix : ""}
         </Text>
         <PlanEditor projectPractice={props.practices.get(practiceKey)} plan={plan} save={savePlan} theme={theme} Button={Button} />
+        <ManagedRun key={planKey} {...{plan, tasks, theme, Button, projectId}}
+          workspaceId={id} directory={props.directory} writable={board?.access === "write"} />
         {openSiblings && (
           <View style={{ gap: 4 }}>
             {siblings.map((sibling) => (
