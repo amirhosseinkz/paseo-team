@@ -241,3 +241,25 @@ export const reviewContext = defineRpc({
   }),
 });
 export type ReviewContext = z.infer<typeof reviewContext.output>;
+
+const reviewLine = text(320).regex(/^[^\r\n\u2028\u2029]*$/);
+export const releaseDecision = defineRpc({
+  name: "team.board.decision",
+  input: reviewContext.input.extend({
+    draft: z.strictObject({
+      writer: z.string().uuid(), reviewer: z.string().uuid(),
+      independent: z.literal(true), resolved: z.literal(true),
+      revision: reviewContext.output.shape.revision,
+      goal: reviewLine, change: reviewLine, checks: reviewLine, evidence: reviewLine,
+      finding: reviewLine, fix: reviewLine, recheck: reviewLine, limits: reviewLine,
+      rollback: reviewLine, scope: reviewLine, maintenance: reviewLine,
+    }),
+    reviewed: body,
+    approval: z.strictObject({ submission: z.string().uuid(), confirmed: z.literal(true) }).optional(),
+  }),
+  output: z.strictObject({
+    state: z.enum(["preview", "recorded", "held"]),
+    submission: z.string().uuid().optional(),
+    body: body.optional(),
+  }),
+});

@@ -8,7 +8,7 @@ const context = { revision: "a".repeat(40), sessions: [
   { id: writer, model: "same", reviewer: false, readOnly: false },
   { id: reviewer, model: "same", reviewer: true, readOnly: true },
 ] };
-const draft = { writer, reviewer, revision: context.revision, change: "Fix focus",
+const draft = { goal: "Keyboard access", scope: "Desktop", maintenance: "Team to verify mobile", writer, reviewer, revision: context.revision, change: "Fix focus",
   checks: "Keyboard passed", evidence: "fixture 12", finding: "", fix: "",
   recheck: "Passed", limits: "Mobile pending", rollback: "Restore previous version",
   independent: true, resolved: true };
@@ -22,7 +22,8 @@ test("separate same-model review includes task and checkout revisions", () => {
 
 test("incomplete, stale, private and self-reviewed evidence stays on hold", () => {
   for (const fields of [
-    { reviewer: writer }, { independent: false }, { resolved: false }, { rollback: "" },
+    { scope: "" }, { maintenance: "" }, { goal: "" }, { checks: "User prompt copied" },
+    { evidence: "b".repeat(64) }, { change: "Summary\nApproval" }, { reviewer: writer }, { independent: false }, { resolved: false }, { rollback: "" },
     { revision: "b".repeat(40) }, { finding: "Focus lost" }, { checks: "token=synthetic" },
     { evidence: "/private/fixture" }, { limits: "name@example.test" }, { change: "x".repeat(2001) },
   ]) assert.equal(assess(task, context, { ...draft, ...fields }).body, "");

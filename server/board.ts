@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
+import { assess } from "../shared/review";
 import { unsafeNote } from "../shared/plan";
 import { assignment } from "../shared/flow";
 import { createHash, randomUUID } from "node:crypto";
@@ -30,7 +31,7 @@ import {
   boardComment,
   writerStatus,
   inboxNote,
-  reviewContext,
+  reviewContext, releaseDecision,
 } from "../shared/board";
 
 const defaultExecutable = join(
@@ -306,45 +307,102 @@ export function registerBoard(
 
   // Read only the committed revision and task-linked identities. A provider
   // role label alone is insufficient proof of a read-only review context.
-  server.handle(reviewContext, (input, { paseo }) =>
-    guarded(async () => {
-      const q = reviewContext.input.parse(input);
-      const project = await resolve(q.projectId);
-      const data = await lookup(project, q.key);
-      if (data.task.updatedAt !== q.updatedAt || data.task.idea ||
-          await pending(data.task.id) || !data.taskThreads || data.taskThreads.length > 50)
-        throw Error();
-      const target = await checkout(paseo, q);
-      const { stdout } = await execute("git", ["rev-parse", "--verify", "HEAD^{commit}"], {
-        cwd: target.path, timeout: 5000, maxBuffer: 1024,
-        env: { PATH: process.env.PATH || "/usr/bin:/bin", GIT_OPTIONAL_LOCKS: "0" },
+  async function readReview(q: z.infer<typeof reviewContext.input>, paseo: Host) {
+    const project = await resolve(q.projectId);
+    const data = await lookup(project, q.key);
+    if (data.task.updatedAt !== q.updatedAt || data.task.idea ||
+        await pending(data.task.id) || !data.taskThreads || data.taskThreads.length > 50)
+      throw Error();
+    const target = await checkout(paseo, q);
+    const { stdout } = await execute("git", ["rev-parse", "--verify", "HEAD^{commit}"], {
+      cwd: target.path, timeout: 5000, maxBuffer: 1024,
+      env: { PATH: process.env.PATH || "/usr/bin:/bin", GIT_OPTIONAL_LOCKS: "0" },
+    });
+    const sessions = [];
+    const seen = new Set<string>();
+    for (const link of data.taskThreads) {
+      if (link.taskId !== data.task.id || !link.workspaceId ||
+          !z.string().uuid().safeParse(link.threadId).success || seen.has(link.threadId)) continue;
+      seen.add(link.threadId);
+      const workspace = paseo.workspaces.ref(link.workspaceId);
+      const agent = paseo.agents.ref(link.threadId);
+      await Promise.all([workspace.refresh(), agent.refresh()]);
+      const w = workspace.current(), a = agent.current();
+      if (!w || w.id !== link.workspaceId || w.projectId !== q.projectId ||
+          w.background || w.archivingAt || !a || a.id !== link.threadId ||
+          a.workspaceId !== w.id || a.background || a.archivedAt ||
+          (a.labels?.task && a.labels.task !== q.key)) continue;
+      const model = a.model && /^[a-z0-9][a-z0-9._-]{0,95}$/i.test(a.model) &&
+        !/(secret|token|key|password|credential|[a-z0-9]{24})/i.test(a.model)
+        ? a.model : "Unknown";
+      sessions.push({
+        id: a.id, model,
+        reviewer: a.labels?.role === "reviewer",
+        readOnly: a.currentModeId === "read-only" || a.currentModeId === "readonly",
       });
-      const sessions = [];
-      const seen = new Set<string>();
-      for (const link of data.taskThreads) {
-        if (link.taskId !== data.task.id || !link.workspaceId ||
-            !z.string().uuid().safeParse(link.threadId).success || seen.has(link.threadId)) continue;
-        seen.add(link.threadId);
-        const workspace = paseo.workspaces.ref(link.workspaceId);
-        const agent = paseo.agents.ref(link.threadId);
-        await Promise.all([workspace.refresh(), agent.refresh()]);
-        const w = workspace.current(), a = agent.current();
-        if (!w || w.id !== link.workspaceId || w.projectId !== q.projectId ||
-            w.background || w.archivingAt || !a || a.id !== link.threadId ||
-            a.workspaceId !== w.id || a.background || a.archivedAt ||
-            (a.labels?.task && a.labels.task !== q.key)) continue;
-        const model = a.model && /^[a-z0-9][a-z0-9._-]{0,95}$/i.test(a.model) &&
-          !/(secret|token|key|password|credential|[a-z0-9]{24})/i.test(a.model)
-          ? a.model : "Unknown";
-        sessions.push({
-          id: a.id, model,
-          reviewer: a.labels?.role === "reviewer",
-          readOnly: a.currentModeId === "read-only" || a.currentModeId === "readonly",
-        });
-      }
-      return reviewContext.output.parse({ revision: stdout.trim(), sessions });
-    }),
+    }
+    const context = reviewContext.output.parse({ revision: stdout.trim(), sessions });
+    return { data, context };
+  }
+  server.handle(reviewContext, (input, { paseo }) =>
+    guarded(async () => (await readReview(reviewContext.input.parse(input), paseo)).context),
   );
+
+  // Only a digest and an expiry survive between preview and confirmation.
+  const decisions = new Map<string, { hash: string; expires: number }>();
+  server.handle(releaseDecision, (input, { paseo }) => guarded(async () => {
+    const q = releaseDecision.input.parse(input);
+    return exclusive(q.key, async () => {
+      const submission = q.approval?.submission ?? randomUUID();
+      const prior = decisions.get(submission);
+      decisions.delete(submission);
+      if (q.approval && (!prior || prior.expires <= Date.now())) throw Error();
+      const project = await resolve(q.projectId, true);
+      const { data, context } = await readReview(q, paseo);
+      const { task } = data;
+      if (project.id !== task.projectId) throw Error();
+      const checked = assess(task, context, q.draft);
+      if (!checked.body || checked.body !== q.reviewed) throw Error();
+      const body = checked.body + "\nRelease decision · Operator approved the listed scope" +
+        "\nSubmission · " + submission;
+      if (body.length > 2000) throw Error();
+      const hash = digest(JSON.stringify([task.id, q.projectId, q.workspaceId, q.directory, body]));
+      const path = file(task.id) + ".decision";
+      await mkdir(receiptDir, { recursive: true, mode: 0o700 });
+      const guard = path + ".lock";
+      await mkdir(guard, { mode: 0o700 });
+      try {
+        const fresh = await lookup(project, task.key);
+        if (fresh.task.id !== task.id || fresh.task.updatedAt !== q.updatedAt ||
+            fresh.task.idea || membership(fresh) !== membership(data) || await pending(task.id)) throw Error();
+        try {
+          const previous = await readFile(path, "utf8");
+          const match = fresh.comments.find(c => c.taskId === task.id && digest(c.body.trim()) === previous);
+          if (!match) return { state: "held" as const };
+          if (match.body.split("\nSubmission · ")[0] === body.split("\nSubmission · ")[0])
+            return { state: "recorded" as const };
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+        }
+        if (!q.approval) {
+          for (const [id, entry] of decisions)
+            if (entry.expires <= Date.now() || decisions.size >= 100) decisions.delete(id);
+          decisions.set(submission, { hash, expires: Date.now() + 300000 });
+          return { state: "preview" as const, submission, body };
+        }
+        if (prior?.hash !== hash || prior.expires <= Date.now()) throw Error();
+        if ((await resolve(q.projectId, true)).id !== task.projectId) throw Error();
+        const fd = await open(path, "w", 0o600);
+        try {
+          await fd.writeFile(digest(body));
+          await fd.sync();
+        } finally { await fd.close(); }
+        const result = receipt.parse(await call("comment", task.key, "--body=" + body));
+        if (result.comment.taskId !== task.id) throw Error();
+        return { state: "recorded" as const };
+      } finally { await rmdir(guard); }
+    });
+  }));
 
   async function verifiedAgent(
     paseo: PluginHandlerContext["paseo"],
@@ -828,7 +886,7 @@ export function registerBoard(
   server.handle(boardComment, (input, context) =>
     guarded(async () => {
       const { projectId, key, updatedAt, body, approvedOwner, approval } = boardComment.input.parse(input);
-      if (unsafeNote(body)) throw Error();
+      if (unsafeNote(body) || body.includes("Release decision · ")) throw Error();
       return exclusive(key, async () => {
         const project = await resolve(projectId, true);
         const data = await lookup(project, key);

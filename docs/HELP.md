@@ -75,7 +75,15 @@ Select the writer and a separate reviewer. The reviewer must have a reviewer rol
 
 Enter the full tested commit, change summary, checks, evidence reference, review results, remaining limits and rollback plan. Keep sensitive paths and links out of the report. **Check evidence** refreshes the host data before showing selectable text. Edits invalidate the result. The preview is a snapshot and cannot establish that the checkout stays unchanged after the check.
 
-Closing the task clears the draft. This review does not post a comment, authorize release or run deployment commands.
+Closing the task clears the draft. Checking evidence alone posts nothing.
+
+### Record a release decision
+
+Include the batch goal, supported scope, maintenance owner and next check. Use **Preview release decision** to read the proposed comment. Keep the report short enough for the decision and submission ID to fit within 2,000 characters. Confirm the reviewed commit, findings, rollback plan and remaining limits. Cancel if any are uncertain.
+
+Only an authorized person should choose **Approve scope and post decision**. This adds a comment to the original Tasks card. It does not deploy code. The host checks the submitted evidence, revision and reviewer again. A preview expires after five minutes. Changing the evidence requires another review. The operator attests to independence and authority. The plugin cannot establish those facts from the session model.
+
+If confirmation is lost, inspect the original task history. A missing match keeps the decision on hold across restarts. Do not delete local receipts. Keep maintenance updates on the same task and reference the tested commit in follow-up notes.
 
 ## Recover a pending start
 

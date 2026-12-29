@@ -191,6 +191,10 @@ async function checkHandoff(page, width) {
     assert(await button("Unverified · cc123456 · mode unverified").isDisabled());
     await button("Reviewer · bb123456").click();
     for (const [label, value] of [
+      ["Batch goal", "Improve keyboard access"], ["Supported release scope", "Desktop"],
+      ["Maintenance owner and follow-up", "Team to verify mobile"],
+      ["Finding, severity and location", "Moderate focus issue in editor"],
+      ["Suggested fix and resolution", "Restored focus"],
       ["Tested commit", "a".repeat(40)], ["Change summary", "Fix focus"],
       ["Checks and results", "Tests passed"], ["Evidence reference", "Fixture 9"],
       ["Independent recheck", "Verified"], ["Unverified scope", "Native"],
@@ -203,13 +207,39 @@ async function checkHandoff(page, width) {
     await preview(page, width, "evidence", page.getByText(/No deployment authorized/));
     await audit(page, "evidence " + width);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    const approve = button("Approve scope and post decision");
+    assert.equal(await approve.count(), 0);
+    await button("Preview release decision").click();
+    await approve.waitFor();
+    await button("Cancel decision").click();
+    assert.equal(await approve.count(), 0);
+    await button("Preview release decision").click();
+    await approve.waitFor();
     await input.fill("Draft note");
     await page.getByText(/Review paused/).waitFor();
     await input.fill("");
+    assert.equal(await approve.count(), 0);
     assert.equal(await page.getByText(/No deployment authorized/).count(), 0);
     assert.equal(await page.getByLabel("Change summary").inputValue(), "Fix focus");
     await button("Check evidence").click();
     await page.getByText(/Confirm that the reviewer/).waitFor();
+    await button("Reviewer did not author changes").click();
+    await button("All findings resolved and rechecked").click();
+    await button("Check evidence").click();
+    await button("Preview release decision").click();
+    await approve.waitFor();
+    await audit(page, "decision " + width);
+    assert.deepEqual(await page.evaluate(() => window.writes), previousWrites);
+    if (width === 1180) {
+      await approve.click();
+      await page.getByText(/Decision recorded in Tasks/).waitFor();
+      previousWrites.push("decision");
+    } else {
+      await page.evaluate(() => { window.reviewCommit = "b"; });
+      await approve.click();
+      await page.getByText(/Decision unconfirmed/).waitFor();
+    }
+    assert.equal(await approve.count(), 0);
     await page.evaluate(() => { window.reviewCommit = "b"; });
     await button("Check evidence").click();
     await page.getByText(/Workspace or review context changed/).waitFor();

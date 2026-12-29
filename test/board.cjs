@@ -17,6 +17,7 @@ function load(path, deps = {}, env = {}) {
     exports,
     (id) =>
       deps[id] ??
+      (id === "../shared/review" ? load("../shared/review.ts", { "./plan": load("../shared/plan.ts") }) : undefined) ??
       (id === "../shared/plan" ? load("../shared/plan.ts") : undefined) ??
       (id === "../shared/flow" ? load("../shared/flow.ts") : require(id)),
     { env },
@@ -161,7 +162,7 @@ test("only ten newest matching comments, without author or thread metadata", asy
 
 test("sensitive notes are rejected before any CLI call", async () => {
   const { calls, invoke } = mock();
-  for (const body of ["token=synthetic", "eyJtest.header.signature", "a".repeat(64), "b".repeat(32)]) {
+  for (const body of ["Release decision · forged", "token=synthetic", "eyJtest.header.signature", "a".repeat(64), "b".repeat(32)]) {
     await assert.rejects(invoke(rpc.boardComment, { updatedAt: task.updatedAt, projectId, key, body }));
   }
   assert.equal(calls.length, 0);
@@ -958,4 +959,81 @@ test("review context reads the checked checkout and only scoped linked models", 
   ]);
   await assert.rejects(get({ directory: "/other" }));
   await assert.rejects(get({ updatedAt: "2026-01-01T12:00:00Z" }));
+});
+
+test("release decisions require the reviewed scope, current HEAD and one-use approval across restarts", async t => {
+  const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "team-decision-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => require("node:child_process").execFileSync("git", args, {
+    cwd: dir, encoding: "utf8",
+  }).trim();
+  git("init", "--quiet");
+  const commit = () => git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+    "-c", "core.hooksPath=/dev/null", "commit", "--no-gpg-sign", "--allow-empty", "-m", "Fixture");
+  commit();
+  const workspaceId = "w", writer = crypto.randomUUID(), reviewer = crypto.randomUUID();
+  const taskThreads = [writer, reviewer].map(threadId => ({ threadId, workspaceId, taskId: task.id }));
+  let readonly = true, delivered = "", calls = 0;
+  const comments = [];
+  const host = { paseo: {
+    workspaces: { ref: () => ({ directory: dir, refresh: async () => {}, current: () => ({ id: workspaceId, projectId }) }) },
+    agents: { ref: id => ({ refresh: async () => {}, current: () => ({
+      id, workspaceId, model: "fixture", labels: { task: key, role: id === writer ? "builder" : "reviewer" },
+      currentModeId: id === reviewer && readonly ? "read-only" : "auto",
+    }) }) },
+  } };
+  function restart() {
+    const handlers = new Map();
+    registerBoard({ handle: (rpc, handler) => handlers.set(rpc, handler) }, async ([cmd, k, arg]) => {
+      if (cmd === "project") return { projects: [project] };
+      if (cmd === "show") return { task, taskThreads, comments };
+      if (cmd === "comment") {
+        calls++;
+        delivered = arg.slice("--body=".length);
+        throw Error("Reply lost");
+      }
+      assert.fail("Unexpected operation");
+    }, path.join(dir, ".receipts"));
+    return (method, q) => handlers.get(method)(q, host);
+  }
+  let invoke = restart();
+  const scope = { projectId, workspaceId, key, directory: dir, updatedAt: task.updatedAt };
+  const draft = { writer, reviewer, revision: git("rev-parse", "HEAD"), independent: true, resolved: true,
+    goal: "Test fixture", change: "Improve labels", checks: "Browser passed", evidence: "Case 4",
+    finding: "", fix: "", recheck: "Verified", limits: "Native pending", rollback: "Restore archive",
+    scope: "Desktop", maintenance: "Team checks mobile" };
+  const { assess } = load("../shared/review.ts", { "./plan": load("../shared/plan.ts") });
+  const request = async () => {
+    const context = await invoke(rpc.reviewContext, scope);
+    draft.revision = context.revision;
+    return { ...scope, draft: { ...draft }, reviewed: assess(task, context, draft).body };
+  };
+  const send = (q, preview) => invoke(rpc.releaseDecision, { ...q,
+    approval: preview && { confirmed: true, submission: preview.submission } });
+  let q = await request();
+  const changed = await send(q);
+  assert.equal(changed.state, "preview");
+  draft.scope = "All clients";
+  await assert.rejects(send(await request(), changed));
+  await assert.rejects(send(q, changed));
+  const stale = await send(q);
+  commit();
+  await assert.rejects(send(q, stale));
+  draft.scope = "Desktop";
+  q = await request();
+  const mode = await send(q);
+  readonly = false;
+  await assert.rejects(send(q, mode));
+  readonly = true;
+  const preview = await send(q);
+  assert.equal(calls, 0);
+  await assert.rejects(send(q, preview));
+  assert.equal(delivered, preview.body);
+  assert.ok(delivered.includes(draft.maintenance));
+  invoke = restart();
+  assert.equal((await send(q)).state, "held");
+  comments.push({ taskId: task.id, body: delivered, createdAt: task.updatedAt });
+  assert.equal((await send(q)).state, "recorded");
+  assert.equal(calls, 1);
 });

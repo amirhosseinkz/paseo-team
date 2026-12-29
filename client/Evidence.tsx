@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { useRpc, type PluginScreenProps } from "@getpaseo/plugin/client";
-import { reviewContext, type BoardTask, type ReviewContext } from "../shared/board";
+import { releaseDecision, reviewContext, type BoardTask, type ReviewContext } from "../shared/board";
 import { assess, reviewFields, type Review } from "../shared/review";
 
 const empty: Review = {
-  revision: "", change: "", checks: "", evidence: "", finding: "", fix: "",
+  goal: "", scope: "", maintenance: "", revision: "", change: "", checks: "", evidence: "", finding: "", fix: "",
   recheck: "", limits: "", rollback: "", writer: "", reviewer: "",
   independent: false, resolved: false,
 };
@@ -27,6 +27,8 @@ export function Evidence({ task, projectId, workspaceId, directory, theme, disab
   }>;
 }) {
   const c = theme.colors;
+  const decide = useRpc(releaseDecision);
+  const [proposal, propose] = useState<{ submission: string; body: string }>();
   const get = useRpc(reviewContext);
   const [context, setContext] = useState<ReviewContext>();
   const [open, show] = useState(false);
@@ -41,6 +43,7 @@ export function Evidence({ task, projectId, workspaceId, directory, theme, disab
     // Invalidate even a pending response. Retain typed evidence for rechecking.
     seq.current++;
     wait(false);
+    propose(undefined);
     preview("");
     setDraft(previous => ({ ...previous, independent: false, resolved: false }));
     notify("Review paused. Recheck the evidence when the task is available.");
@@ -48,13 +51,47 @@ export function Evidence({ task, projectId, workspaceId, directory, theme, disab
   const ink = { color: c.foreground, lineHeight: 21 };
   const locked = disabled || busy;
   function edit(changes: Partial<Review>) {
+    propose(undefined);
     preview("");
     notify("");
     setDraft({ ...draft, independent: false, resolved: false, ...changes });
   }
+  async function decision(confirm: boolean) {
+    if (locked || !record || !draft.independent || !draft.resolved || (confirm && !proposal)) return;
+    const n = ++seq.current;
+    wait(true);
+    notify("Rechecking the release evidence…");
+    try {
+      const result = await decide({
+        projectId, workspaceId, directory, key: task.key, updatedAt: task.updatedAt,
+        draft: { ...draft, revision: draft.revision.trim(), independent: true, resolved: true },
+        reviewed: record,
+        approval: confirm && proposal ? { submission: proposal.submission, confirmed: true } : undefined,
+      });
+      if (n !== seq.current) return;
+      if (!confirm && result.state === "preview" && result.body && result.submission) {
+        propose({ body: result.body, submission: result.submission });
+        notify("Proposed comment only. Check the exact scope and revision before approving.");
+      } else {
+        edit({});
+        notify(result.state === "recorded"
+          ? "Decision recorded in Tasks. No deployment was run."
+          : "Decision held. Check the original task history with the host operator.");
+      }
+    } catch {
+      if (n === seq.current) {
+        edit({});
+        notify(confirm ? "Decision unconfirmed. Check Tasks before taking any further action."
+          : "Decision held. Recheck the revision, linked sessions and report length.");
+      }
+    } finally {
+      if (n === seq.current) wait(false);
+    }
+  }
   async function load(validate: boolean) {
     const n = ++seq.current;
     wait(true);
+    propose(undefined);
     preview("");
     notify("Checking workspace revision and linked sessions…");
     try {
@@ -140,7 +177,24 @@ export function Evidence({ task, projectId, workspaceId, directory, theme, disab
             </>
           )}
           {!!message && <Text accessibilityLiveRegion="polite" style={ink}>{message}</Text>}
-          {!!record && !disabled && <Text selectable style={ink}>{record}</Text>}
+          {!!record && !disabled && (
+            <View style={{ gap: 10 }}>
+              <Text selectable style={ink}>{proposal?.body ?? record}</Text>
+              {proposal ? (
+                <>
+                  <Text style={ink}>Approval posts this comment to Tasks. It cannot deploy code.</Text>
+                  <View style={row}>
+                    <Button label="Cancel decision" disabled={locked} action={() => { propose(undefined); notify(""); }} />
+                    <Button label="Approve scope and post decision" disabled={locked} action={() => void decision(true)} />
+                  </View>
+                </>
+              ) : (
+                <View style={row}>
+                  <Button label="Preview release decision" disabled={locked} action={() => void decision(false)} />
+                </View>
+              )}
+            </View>
+          )}
         </>
       )}
     </View>

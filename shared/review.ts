@@ -1,8 +1,9 @@
 import type { BoardTask, ReviewContext } from "./board";
-import { credentialPatterns } from "./plan";
+import { unsafeNote } from "./plan";
 
 export const reviewFields = [
   ["revision", "Tested commit"],
+  ["goal", "Batch goal"],
   ["change", "Change summary"],
   ["checks", "Checks and results"],
   ["evidence", "Evidence reference"],
@@ -10,6 +11,8 @@ export const reviewFields = [
   ["fix", "Suggested fix and resolution"],
   ["recheck", "Independent recheck"],
   ["limits", "Unverified scope"],
+  ["scope", "Supported release scope"],
+  ["maintenance", "Maintenance owner and follow-up"],
   ["rollback", "Rollback plan"],
 ] as const;
 export type Review = Record<(typeof reviewFields)[number][0], string> & {
@@ -44,7 +47,8 @@ export function assess(task: BoardTask, context: ReviewContext, draft: Review) {
     "Independent review confirmed by operator. No deployment authorized.",
   ];
   const body = lines.join("\n");
-  if (credentialPatterns.some(pattern => pattern.test(body)) ||
+  if (reviewFields.some(([key]) => key !== "revision" &&
+      (unsafeNote(draft[key]) || /[\r\n\u2028\u2029]|\b(?:raw transcript|system prompt|user prompt)\b/i.test(draft[key]))) ||
       /(?:^|\s)(?:[A-Za-z]:[\\/]|\/|~\/)|\S+@\S+\.\S+|https?:\/\//m.test(body))
     issues.push("Remove credentials, links, private paths and account details.");
   if (body.length > 2000) issues.push("Shorten the evidence to fit a 2,000-character note.");

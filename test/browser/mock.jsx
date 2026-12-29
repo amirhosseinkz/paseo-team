@@ -199,6 +199,14 @@ export const useRpc = (rpc) => async (q) => {
         tasks: window.single ? [] : tasks,
         access: window.readonly ? "readonly" : "write",
       };
+    case "decision": {
+      if (window.reviewCommit === "b") throw Error("Stale");
+      const submission = "24eba219-107b-41bc-8ab1-b99febf417ad";
+      if (!q.approval) return { state: "preview", submission, body: q.reviewed + "\nRelease decision · Operator approved the listed scope\nSubmission · " + submission };
+      if (q.approval.submission !== submission || !q.approval.confirmed) throw Error("Missing approval");
+      window.writes.push("decision");
+      return { state: "recorded" };
+    }
     case "review":
       return {
         revision: (window.reviewCommit || "a").repeat(40),
