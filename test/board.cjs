@@ -17,6 +17,7 @@ function load(path, deps = {}, env = {}) {
     exports,
     (id) =>
       deps[id] ??
+      (id === "../shared/plan" ? load("../shared/plan.ts") : undefined) ??
       (id === "../shared/flow" ? load("../shared/flow.ts") : require(id)),
     { env },
   );
@@ -156,6 +157,14 @@ test("only ten newest matching comments, without author or thread metadata", asy
     createdAt: comments[11].createdAt,
   });
   assert.equal(result.comments.at(-1).body, "2");
+});
+
+test("sensitive notes are rejected before any CLI call", async () => {
+  const { calls, invoke } = mock();
+  for (const body of ["token=synthetic", "eyJtest.header.signature", "a".repeat(64), "b".repeat(32)]) {
+    await assert.rejects(invoke(rpc.boardComment, { updatedAt: task.updatedAt, projectId, key, body }));
+  }
+  assert.equal(calls.length, 0);
 });
 
 test("rejects invalid inputs before invoking CLI", async () => {
@@ -707,6 +716,23 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
   assert.deepEqual(await restarted(rpc.checkoutStatus, target), { state: "locked" });
   await assert.rejects(restarted(rpc.startAssignment, request));
   assert.equal(count, 2);
+  // A late attachment appears after the reply was lost. Reconcile only the
+  // exact original session, even when a second instance handles the request.
+  fs.rmdirSync(owner + ".lock");
+  fs.writeFileSync(owner, JSON.stringify(claim));
+  closed = false;
+  const reconcile = () => restarted(rpc.attachThread, {
+    projectId, workspaceId, threadId: id, key, updatedAt: task.updatedAt, verifyOnly: true,
+  });
+  await assert.rejects(reconcile());
+  links.push({ taskId: task.id, workspaceId: "different", threadId: id });
+  await assert.rejects(reconcile());
+  assert.equal((await restarted(rpc.boardShow, { projectId, key })).pending, id);
+  links[0].workspaceId = workspaceId;
+  assert.deepEqual(await reconcile(), { ok: true });
+  assert.equal((await restarted(rpc.boardShow, { projectId, key })).pending, undefined);
+  assert.equal(links.length, 1);
+  assert.equal(count, 2);
 });
 
 test("different tasks share a durable checkout claim across aliases and plugin instances", async (t) => {
@@ -725,7 +751,7 @@ test("different tasks share a durable checkout claim across aliases and plugin i
   fs.writeFileSync(path.join(other, ".git"), "gitdir: ../main/.git/worktrees/other");
   const starts = [];
   const assignment = load("../shared/flow.ts").assignment;
-  function instance(n, directory, next = directory) {
+  function instance(n, directory, next = directory, workspaceId = "w" + n) {
     const item = { ...task, id: "task-" + n, key: "A2-" + n };
     const handlers = new Map();
     const cli = async ([cmd]) => {
@@ -734,7 +760,7 @@ test("different tasks share a durable checkout claim across aliases and plugin i
       throw Error();
     };
     registerBoard({ handle: (r, h) => handlers.set(r, h) }, cli, path.join(root, "claims"));
-    const target = { projectId, workspaceId: "w" + n, directory };
+    const target = { projectId, workspaceId, directory };
     let reads = 0;
     const host = { paseo: { workspaces: { ref: () => ({
       refresh: async () => {},
@@ -761,6 +787,12 @@ test("different tasks share a durable checkout claim across aliases and plugin i
   assert.equal(results.filter(r => r.value?.state === "unconfirmed").length, 2);
   assert.equal(starts.length, 2);
   assert.ok(starts.includes(3));
+  const clean = path.join(root, "clean");
+  fs.mkdirSync(clean);
+  const retry = instance(3, clean, clean, "different-workspace");
+  assert.deepEqual(await retry.check(), { state: "available" });
+  await assert.rejects(retry.start());
+  assert.deepEqual(await retry.check(), { state: "available" });
   assert.deepEqual(await instance(4, nested).check(), { state: "reserved" });
   await assert.rejects(instance(4, nested).start());
   assert.equal(starts.length, 2);

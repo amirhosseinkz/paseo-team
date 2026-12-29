@@ -9,6 +9,13 @@ export const credentialPatterns = [
   /--(?:password|token|api-key)\s+\S/i,
 ];
 
+// Preserve Git object IDs while flagging common raw key lengths in notes.
+export function unsafeNote(text: string) {
+  return credentialPatterns.some(pattern => pattern.test(text)) ||
+    /\b(?:[a-f0-9]{32}|[a-f0-9]{48}|[a-f0-9]{65,})\b/i.test(text) ||
+    /\b[a-f0-9]{64}\b/i.test(text.replace(/\b(?:commit|sha256)\s*[:=]?\s*[a-f0-9]{64}\b/gi, ""));
+}
+
 export type Step = {
   id: number;
   title: string;

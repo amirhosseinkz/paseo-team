@@ -220,12 +220,17 @@ export const useRpc = (rpc) => async (q) => {
     case "show":
       if (window.readonly && q.requireWrite) throw Error("read-only");
       return {
+        pending: window.pendingStart,
         idea: window.idea === q.key,
         task: tasks.find((t) => t.key === (window.overrideTaskKey || q.key)),
         comments: window.comments.filter((m) => m.key === q.key).slice(0, 10),
         threads: window.linked ? [window.linked] : [],
       };
     case "attach":
+      if (window.pendingStart && window.linked && !q.verifyOnly) throw Error("Expected verification");
+      if (q.verifyOnly && (q.threadId !== window.linked || q.threadId !== window.pendingStart)) throw Error("Missing link");
+      if (window.pendingStart && window.pendingStart !== q.threadId) throw Error("Wrong session");
+      window.pendingStart = undefined;
       window.linked = q.threadId;
       return { ok: true };
     case "update":

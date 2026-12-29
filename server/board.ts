@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
+import { unsafeNote } from "../shared/plan";
 import { assignment } from "../shared/flow";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, open, unlink, rmdir, rename, realpath, stat, lstat } from "node:fs/promises";
@@ -366,7 +367,7 @@ export function registerBoard(
       a.archivedAt ||
       a.background ||
       a.status === "closed" ||
-      w.background
+      w.background || w.archivingAt
     )
       throw Error();
     return a;
@@ -555,7 +556,7 @@ export function registerBoard(
   );
   server.handle(attachThread, (input, { paseo }) =>
     guarded(async () => {
-      const { projectId, threadId, workspaceId, key, updatedAt } =
+      const { projectId, threadId, workspaceId, key, updatedAt, verifyOnly } =
         attachThread.input.parse(input);
       return exclusive(key, async () => {
         const project = await resolve(projectId, true);
@@ -582,7 +583,10 @@ export function registerBoard(
               r.workspaceId === workspaceId,
           );
         const held = await pending(data.task.id);
-        if (held && held !== threadId) throw Error();
+        if (verifyOnly && (!held || !present(data))) throw Error();
+        if (held && (held !== threadId || agent.labels?.task !== key ||
+            data.taskThreads.some(link => link.taskId !== data.task.id ||
+              link.threadId !== held || link.workspaceId !== workspaceId))) throw Error();
         if (!present(data)) {
           const context = z
             .object({
@@ -824,6 +828,7 @@ export function registerBoard(
   server.handle(boardComment, (input, context) =>
     guarded(async () => {
       const { projectId, key, updatedAt, body, approvedOwner, approval } = boardComment.input.parse(input);
+      if (unsafeNote(body)) throw Error();
       return exclusive(key, async () => {
         const project = await resolve(projectId, true);
         const data = await lookup(project, key);

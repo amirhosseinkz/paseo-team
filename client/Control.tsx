@@ -77,10 +77,11 @@ export function Linker({
     hosts: [scope.host],
     where: (s) =>
       inScope(s, scope.host, scope.workspace) &&
-      !existing.includes(s.id) &&
+      (!existing.includes(s.id) || pending === s.id) &&
       (!s.labels?.task || s.labels.task === taskKey) &&
       (!pending || pending === s.id),
   });
+  const reconcile = !!pending && existing.includes(pending);
   if (!agents.length) return null;
   return (
     <View
@@ -92,7 +93,7 @@ export function Linker({
       }}
     >
       <Action
-        name={visible ? "Cancel link" : "Link an existing session"}
+        name={visible ? "Cancel link" : reconcile ? "Verify pending link" : "Link an existing session"}
         disabled={disabled}
         run={() => {
           choose("");
@@ -102,7 +103,8 @@ export function Linker({
       {visible && (
         <>
           <Text style={{ color: ink }}>
-            Attach this task to a thread. No prompt will be sent.
+            {reconcile ? "Check the existing link against the pending session. No prompt will be sent."
+            : "Attach this task to a thread. No prompt will be sent."}
           </Text>
           {agents
             .filter((a) => !choice || a.id === choice)

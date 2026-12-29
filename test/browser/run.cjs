@@ -185,7 +185,7 @@ async function checkHandoff(page, width) {
   const input = page.getByLabel("Result, checks and next step");
   const prepare = button("Prepare handoff");
   const previousWrites = await page.evaluate(() => window.writes);
-  if (width === 390 || width === 1180) {
+  {
     await button("Review evidence").click();
     await button("Builder · aa123456").click();
     assert(await button("Unverified · cc123456 · mode unverified").isDisabled());
@@ -203,6 +203,13 @@ async function checkHandoff(page, width) {
     await preview(page, width, "evidence", page.getByText(/No deployment authorized/));
     await audit(page, "evidence " + width);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await input.fill("Draft note");
+    await page.getByText(/Review paused/).waitFor();
+    await input.fill("");
+    assert.equal(await page.getByText(/No deployment authorized/).count(), 0);
+    assert.equal(await page.getByLabel("Change summary").inputValue(), "Fix focus");
+    await button("Check evidence").click();
+    await page.getByText(/Confirm that the reviewer/).waitFor();
     await page.evaluate(() => { window.reviewCommit = "b"; });
     await button("Check evidence").click();
     await page.getByText(/Workspace or review context changed/).waitFor();
@@ -246,6 +253,7 @@ async function checkHandoff(page, width) {
   for (const [label, value] of fields) await page.getByLabel(label).fill(value);
   const evidence = page.getByLabel(/Which revision/);
   for (const example of [
+    "a".repeat(64),
     "token=synthetic",
     "Authorization: Basic synthetic",
     "access_token=example",
@@ -1200,6 +1208,23 @@ async function checkPicker(browser, width) {
       [await start.elementHandle(), ring]);
     assert.ok((await start.boundingBox()).height >= 44);
     await audit(firstRun, "preview");
+    const ax = await firstRun.context().newCDPSession(firstRun);
+    const tree = await ax.send("Accessibility.getFullAXTree");
+    const starts = tree.nodes.filter(n => !n.ignored && n.role.value === "button" &&
+      n.name.value === "Start assignment");
+    assert.equal(starts.length, 1);
+    assert.ok(starts[0].properties.some(p => p.name === "focused" && p.value.value));
+    await ax.detach();
+    await firstRun.evaluate(() => { window.pendingStart = window.linked = "3"; });
+    await keyButton("Close");
+    await keyButton(/New assignment.*DEMO-4/);
+    await firstRun.getByText(/blocked across all workspaces/).waitFor();
+    assert.equal(await start.count(), 0);
+    await keyButton("Verify pending link");
+    await keyButton("Board adapter · 3");
+    await keyButton("Confirm link");
+    await firstRun.getByText(/blocked across all workspaces/).waitFor({ state: "hidden" });
+    assert.deepEqual(await firstRun.evaluate(() => [window.started, window.writes, window.linked]), [0, ["attach"], "3"]);
     await firstRun.close();
     console.log("first-run OK");
     for (const width of [320, 390, 1024, 1180]) {

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { useRpc, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { reviewContext, type BoardTask, type ReviewContext } from "../shared/board";
@@ -36,6 +36,15 @@ export function Evidence({ task, projectId, workspaceId, directory, theme, disab
   const [message, notify] = useState("");
   const [record, preview] = useState("");
   const seq = useRef(0);
+  useLayoutEffect(() => {
+    if (!disabled) return;
+    // Invalidate even a pending response. Retain typed evidence for rechecking.
+    seq.current++;
+    wait(false);
+    preview("");
+    setDraft(previous => ({ ...previous, independent: false, resolved: false }));
+    notify("Review paused. Recheck the evidence when the task is available.");
+  }, [disabled]);
   const ink = { color: c.foreground, lineHeight: 21 };
   const locked = disabled || busy;
   function edit(changes: Partial<Review>) {

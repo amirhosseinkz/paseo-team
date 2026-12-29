@@ -140,7 +140,7 @@ export const deskLinks = defineRpc({
 });
 export const attachThread = defineRpc({
   name: "team.board.attach",
-  input: deskLinks.input.extend({ key, updatedAt: z.iso.datetime() }),
+  input: deskLinks.input.extend({ key, updatedAt: z.iso.datetime(), verifyOnly: z.literal(true).optional() }),
   output: z.strictObject({ ok: z.literal(true) }),
 });
 export const capacity = defineRpc({

@@ -52,3 +52,15 @@ Measured by the supervisor at M2: `npm run typecheck` passes, `npm test` runs 39
 ## Follow-up to F1
 
 Team Kit now includes the reviewed task timestamp on moves and comments, rejects simultaneous changes for the same key inside the same handler, and checks the requested status and stage against the update result. Tests cover two simultaneous callers, mismatched results, proposals and stale timestamps. An independent writer can still race the final CLI call because the installed Tasks CLI exposes no documented conditional update flag.
+
+## Local follow-up decisions
+
+| Finding | Decision and remaining work |
+|---|---|
+| F1 | Keep the local revision checks. The external race described above remains open for the Tasks adapter maintainer. |
+| F2 | Keep explicit recovery after uncertain creation. The browser fixture drops a reply and requires a history check before retry. |
+| F3 | Keep the durable hold. In the synthetic host rehearsal a second workspace with a free checkout could not start the same task. A mismatched workspace link stayed held. The original link cleared the receipt after a restart without another attachment or start. See the pending start procedure in HELP. A live host rehearsal remains open. |
+| F4 | Keep the ten-comment display and hold on missing matches. Browser cases cover lost and dropped replies. Check older history in Tasks before discarding a draft. |
+| F5 | Client and host reject common credential formats, JWT-like strings and selected raw hexadecimal lengths before posting. This cannot establish that arbitrary prose is safe. Review all shared text manually. |
+
+The map graph tests import the compiled shared module directly. The renderer has separate tests. Native thread navigation accepts server and agent IDs. The office test checks both values and the task destination separately. Host, workspace and agent mismatches suppress the row. Chrome's accessibility tree confirms the preview button's role, name and focus. VoiceOver and mobile device behavior remain unverified.

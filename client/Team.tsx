@@ -30,7 +30,7 @@ import { useWorkspace, type WorkspaceRef } from "@getpaseo/plugin/client";
 import { Overview } from "./Overview";
 import { Evidence } from "./Evidence";
 import { PlanEditor } from "./PlanEditor";
-import { credentialPatterns, newPlan, planForTask, type Plan } from "../shared/plan";
+import { unsafeNote, newPlan, planForTask, type Plan } from "../shared/plan";
 import { Assignment } from "./Assignment";
 
 const mint = "#65dfc0",
@@ -547,7 +547,7 @@ function Dashboard(
     !!detail?.idea || board?.access !== "write" || busy || !stamp || stale;
   const body = note.trim();
   const incomplete = answers?.some((answer) => !answer.trim());
-  const unsafe = credentialPatterns.some((pattern) => pattern.test(body));
+  const unsafe = unsafeNote(body);
   const ready = !!body && !incomplete && !unsafe && body.length <= 2000;
   const preview = !!answers && reviewed === task?.updatedAt;
 
@@ -857,9 +857,9 @@ function Dashboard(
         )}
         {detail.pending && (
           <Text accessibilityRole="alert" style={muted}>
-            A start is awaiting confirmation. Check the workspace for session{" "}
-            {detail.pending.slice(0, 8)} before linking it. Another start is
-            blocked.
+            A start is awaiting confirmation. Check the original workspace for session{" "}
+            {detail.pending.slice(0, 8)}. Verify the exact session before confirming its link.
+            Another start is blocked across all workspaces.
           </Text>
         )}
         {!owners.length && !!detail?.threads?.length && (
@@ -902,6 +902,7 @@ function Dashboard(
             attach={(threadId) =>
               run(async () => {
                 await attach({
+                  ...(detail.pending && detail.threads?.includes(threadId) ? { verifyOnly: true as const } : {}),
                   projectId,
                   threadId,
                   workspaceId: id,

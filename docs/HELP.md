@@ -76,3 +76,14 @@ Select the writer and a separate reviewer. The reviewer must have a reviewer rol
 Enter the full tested commit, change summary, checks, evidence reference, review results, remaining limits and rollback plan. Keep sensitive paths and links out of the report. **Check evidence** refreshes the host data before showing selectable text. Edits invalidate the result. The preview is a snapshot and cannot establish that the checkout stays unchanged after the check.
 
 Closing the task clears the draft. This review does not post a comment, authorize release or run deployment commands.
+
+## Recover a pending start
+
+A lost reply blocks a second start for that task in every workspace, including a different checkout. A free checkout alone does not clear the hold.
+
+1. Check the original workspace, session identity, task history and current files. The short session ID helps locate the thread. Verify the full identity in Paseo.
+2. If Tasks already lists that session, choose **Verify pending link**, select the original thread and choose **Confirm link**. The host checks the existing link without making a new attachment.
+3. If the session exists and the link is missing, use **Link an existing session** only after matching the original session and task. Confirm the link and refresh Tasks. Linking sends no prompt.
+4. If the session is missing, closed, in another workspace or inconsistent with the task history, leave the hold in place. Ask the host operator to reconcile the original records. Never delete a receipt or start a replacement to test delivery.
+
+An acknowledged link resolves delivery only. Check session status and background work separately before any transfer.

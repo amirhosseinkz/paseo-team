@@ -137,7 +137,7 @@ function desk(changes = {}, locked = false) {
     tasks: [{ key: "TEAM-5", title: "Review changes" }],
     locked,
     open: (key) => opened.push(key),
-    navigation: { openAgent: (r) => opened.push(r.agentId) },
+    navigation: { openAgent: (r) => opened.push(r) },
   });
   const desks = office.props.children[1].props.children[2].props.children;
   assert.equal(desks.length, 1);
@@ -147,7 +147,7 @@ function desk(changes = {}, locked = false) {
 test("office desk and task open separate native destinations", () => {
   const { view, opened } = desk();
   for (const button of view.props.children.flat()) button.props.onPress();
-  assert.deepEqual(opened, ["original", "TEAM-5"]);
+  assert.deepEqual(opened, [{ serverId: "h", agentId: "original" }, "TEAM-5"]);
 });
 test("office protects drafts, ignores unknown task keys and hides foreign details", () => {
   for (const args of [
@@ -161,6 +161,7 @@ test("office protects drafts, ignores unknown task keys and hides foreign detail
   }
   for (const change of [
     { id: "another" },
+    { hostId: "foreign" },
     { workspaceId: "other" },
     { background: true },
     { status: "closed" },
