@@ -2,7 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { assess } from "../shared/review";
 import { unsafeNote, reviewPlan, planForTask } from "../shared/plan";
-import { assignment, handoffSignal } from "../shared/flow";
+import { assignment, providerMode, handoffSignal } from "../shared/flow";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, open, unlink, rmdir, rename, realpath, stat, lstat } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -525,6 +525,7 @@ export function registerBoard(
   // A receipt precedes the irreversible call. Keep it across disconnects until Tasks confirms attachment.
   async function start(input: unknown, paseo: Host, gate?: (owner: string, taskId: string) => Promise<() => boolean>, handoff?: Handoff) {
       const q = startAssignment.input.parse(input);
+      if (q.provider === "grok") throw Error("Use native Paseo for Grok.");
       return exclusive(q.task.key, async () => {
         const project = await resolve(q.projectId, true);
         const target = await checkout(paseo, q);
@@ -1066,6 +1067,8 @@ export function registerBoard(
           !(Date.parse(entry.timestamp) >= Date.parse(a.lastUserMessageAt))) return;
       return digest(JSON.stringify([page.epoch, entry.turnId, entry.seqEnd, a.updatedAt, entry.item.text]));
     }
+    if (ordered.some(s => providerMode(s.provider) === "manual") ||
+        (scope.workerHandoff && !ordered.some(s => providerMode(s.provider) === "handoff"))) throw Error();
     for (const step of ordered) {
       const approved = tasks.find(t => t.key === step.boardKey);
       if (!approved || approved.status !== "todo" || step.workspace !== q.workspaceId) throw Error();
@@ -1142,10 +1145,11 @@ export function registerBoard(
               throw Error();
             }
             if (t.status !== "done" || agent.status !== "closed" || agent.backgroundWork?.count !== 0) {
-              status.message = t.key + (scope.workerHandoff
+              const canSignal = scope.workerHandoff && providerMode(step.provider) === "handoff";
+              status.message = t.key + (canSignal
                 ? " · waiting for verified worker handoff or Done and closure"
                 : " · waiting for Done and a closed session");
-              if (!scope.workerHandoff || t.status !== "in_progress" || agent.status !== "idle") return;
+              if (!canSignal || t.status !== "in_progress" || agent.status !== "idle") return;
               if (t.updatedAt !== startedRevision) throw Error();
               const signal = await proof(status.threadId, step);
               if (!signal || disposed || status.state !== "running") return;

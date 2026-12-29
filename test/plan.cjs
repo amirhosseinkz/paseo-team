@@ -75,3 +75,18 @@ test("all six practices retain exact project instructions and never select a pro
     assert.equal(planForTask(edited, task.key, [task]).brief, undefined);
   }
 });
+
+test("repair preserves details and leaves ambiguous dependencies unresolved", () => {
+  const {repairStepIds,nextStepId} = require("./shared/plan");
+  const draft = {...plan, next:1, confirmed:true, steps:[step(1), {...step(1), owner:"Other"}, step(3,1,2)]};
+  assert.equal(nextStepId(draft),4);
+  const fixed = repairStepIds(draft);
+  assert.equal(fixed.confirmed,false);
+  assert.deepEqual(fixed.steps.map(s => s.id),[4,5,3]);
+  assert.equal(fixed.steps[1].owner,"Other");
+  assert.equal(reviewPlan(fixed).errors.length,2);
+  assert.equal(confirmPlan(fixed).confirmed,false);
+  assert.equal(draft.steps[0].id,1);
+  assert.equal(repairStepIds(fixed),fixed);
+  assert.ok(reviewPlan({...plan,steps:[step(1,1)]}).errors.length);
+});

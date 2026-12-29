@@ -318,7 +318,8 @@ function Picker({
           </View>
         </>
       )}
-      {!planning.error && !targetMismatch && selected?.models.some((m) => m.id === model) &&
+      {provider === "grok" && <Text style={ink}>Use native Paseo for Grok. Background work cannot be verified.</Text>}
+      {provider !== "grok" && !planning.error && !targetMismatch && selected?.models.some((m) => m.id === model) &&
         !preview &&
         button("Preview assignment", () => {
           setMessage("");

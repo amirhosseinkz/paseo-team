@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { Text, View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { managed, type ManagedStatus, type BoardTask } from "../shared/board";
-import { assignment } from "../shared/flow";
+import { assignment, providerMode } from "../shared/flow";
 import { planForTask, reviewPlan, unsafeNote } from "../shared/plan";
 import type { PlanEditor } from "./PlanEditor";
 
@@ -20,7 +20,10 @@ export function ManagedRun({ plan, tasks, writable, Button, theme, projectId, wo
   const target = { projectId, workspaceId, directory };
   const { ordered } = reviewPlan(plan);
   const linked = ordered.map(s => tasks.find(t => t.key === s.boardKey));
-  const [workerHandoff, setHandoff] = useState(false);
+  const manual = ordered.find(s => providerMode(s.provider) === "manual");
+  const eligible = ordered.some(s => providerMode(s.provider) === "handoff");
+  const [requested, setHandoff] = useState(false);
+  const workerHandoff = eligible && requested;
   useEffect(() => setHandoff(false), [plan, projectId, workspaceId, directory]);
   const approval = managed.input.safeParse({ ...target, action: "approve", runId: status?.runId,
     scope: { plan, tasks: linked, workerHandoff } });
@@ -71,7 +74,7 @@ export function ManagedRun({ plan, tasks, writable, Button, theme, projectId, wo
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
       <Text accessibilityRole="header" style={{ ...ink, fontSize: 19, fontWeight: "700" }}>{label}</Text>
       <Text style={{ ...ink, fontWeight: "600", padding: 8, borderRadius: 8, backgroundColor: c.surface0 }}>
-        {status?.runId ? status.state : ready ? "Ready for approval" : "Setup"}
+        {active ? status.state : ready && manual ? "Manual only" : status?.runId ? status.state : ready ? "Ready for approval" : "Setup"}
       </Text>
     </View>
     {status?.runId && <>
@@ -102,14 +105,16 @@ export function ManagedRun({ plan, tasks, writable, Button, theme, projectId, wo
       <Text selectable style={ink}>{workspaceId} · {directory}</Text>
       {!ready && <Text style={ink}>Link each step to a Ready task. Specify this workspace ID, role, provider and model.
         For independent review, add a reviewer step after the work with a different recognized provider.</Text>}
-      {ready && <>
+      {ready && manual && <Text style={ink}>Step {manual.id} requires manual execution in native Paseo. This plan cannot start.</Text>}
+      {ready && !manual && <>
         <Text style={ink}>Review each prompt before approving. Sessions run in order and may incur provider charges.</Text>
-        <Button label={workerHandoff ? "Disable worker handoff" : "Enable worker handoff"}
-          selected={workerHandoff} action={() => { expand(undefined); setHandoff(!workerHandoff); }} />
-        {workerHandoff && <Text style={ink}>An idle worker’s explicit signal and self-reported evidence can release the checkout for the next step. Tasks stay open. Do not resume earlier sessions during the run.</Text>}
+        {eligible && <Button label={workerHandoff ? "Disable worker handoff" : "Enable worker handoff"}
+          selected={workerHandoff} action={() => { expand(undefined); setHandoff(!workerHandoff); }} />}
+        {workerHandoff && <Text style={ink}>An idle Codex Second worker’s explicit signal and self-reported evidence can release the checkout for the next step. Tasks stay open. Do not resume earlier sessions during the run.</Text>}
         {ordered.map((s,i) => <View key={s.id} style={{ gap: 6, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: 10 }}>
           <Text style={{ ...ink, fontWeight: "700" }}>{s.boardKey} · {linked[i]?.title}</Text>
           <Text style={ink}>{s.role} · {s.provider}/{s.model}{"\n"}{linked[i]?.updatedAt}</Text>
+          {(!workerHandoff || providerMode(s.provider) !== "handoff") && <Text style={ink}>Requires Done and a closed session.</Text>}
           <Button label={(expanded === s.id ? "Hide prompt " : "Review prompt ") + s.boardKey}
             action={() => expand(expanded === s.id ? undefined : s.id)} />
           {expanded === s.id && <Text selectable style={ink}>{previews[i]}</Text>}

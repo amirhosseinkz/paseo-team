@@ -5,6 +5,8 @@
 
 Each cell represents one verified milestone. The count tracks tested batches on main. Production readiness and release approval require separate evidence.
 
+The [internal freeze plan](INTERNAL-PLAN.md) and [current checkpoint](CHECKPOINT.md) track local operating limits separately.
+
 ## Batch briefs
 
 | Milestone | Work and user benefit | Evidence required to count it | Next step |

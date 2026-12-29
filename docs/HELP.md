@@ -118,6 +118,10 @@ Use **Plan work** to prepare an ordered list of up to 50 steps. Link each step t
 
 Team Kit checks the active run every 15 seconds. By default it waits for Done, a closed session and no background work before starting another step. An idle session still owns the checkout. Review the evidence and close the session in Paseo when finished.
 
+**Provider limits** apply to the entire plan before the first start. Only Codex Second can signal completion. Codex, Codex Original, Codex Tractor and Claude require supervised completion even in a mixed plan. These are eligibility limits. Fresh quota, matching identity and background inventory checks still apply. Use native Paseo for other providers. Grok also has individual Team Kit starts disabled because the live test could not verify background work.
+
+If a draft has duplicate step numbers, choose **Repair step numbers**. All copies of the ambiguous number get new numbers. Recheck the details, clear missing or self dependencies and choose the intended prerequisites before confirming. Adding a step cannot resolve a missing reference by accident.
+
 Choose **Enable worker handoff** before reviewing prompts to let the next approved step start when the worker finishes. The final reply must end with a specific evidence line and the exact task, revision and step signal in its prompt. The host checks the task revision, original session, provider, model, queue, permissions and background activity. The reply is self-reported. Review the evidence independently. Cards stay open and sessions stay idle. Avoid resuming earlier sessions while the queue is active. After the plan, review and close those sessions before reusing the checkout. If a worker omits the signal, use the normal Done and closed-session process.
 
 If Paseo cannot verify background work, the checkout stays reserved. Check the original session and the host’s background work inventory. Keep the queue stopped if the provider cannot supply the inventory. An idle label alone cannot clear the hold.
@@ -125,3 +129,11 @@ If Paseo cannot verify background work, the checkout stays reserved. Check the o
 A fresh report must show more than 10% remaining in every provider window. At or below that reserve Team Kit checks again every minute. Missing, ambiguous or stale reports require investigation and **Resume approved run**. Team Kit does not switch accounts or retry an uncertain launch.
 
 **Pause** and **Stop queue** prevent future dispatches. They leave current sessions and starts already in progress alone. Changing a draft does not change an approved run. Stop the queue before changing scope. Restarting the plugin expires approval. Check linked sessions and delivery receipts before approving any remaining steps as a new plan. Approval never covers release, publishing or destructive operations.
+
+## Daily use and fallback
+
+1. Open the project's own workspace. Read its instructions, Tasks card and latest handover. Check existing threads and the checkout owner before assigning anything. Use a known free checkout. Leave automatic board starts off.
+2. Confirm the goal, allowed files, checks, reviewer, provider, model and budget. Review exact prompts before a bounded approval. A plan lives only in the open screen. Save the approved scope and decisions on the card.
+3. If Team Kit is unavailable, inspect the native Tasks card and Paseo session links. Stop future queue starts if possible and establish that no dispatch is in flight. Keep uncertain deliveries on hold. Never duplicate a launch or clear a receipt to get past a hold. With a verified free workspace and separate authorization, use the native session directly and record the result on the card.
+4. Before accepting work, inspect the actual diff and test evidence. Record unresolved risks and the next action. Verify closure and zero background work before reuse. A status change alone leaves agents untouched.
+5. When replacing a lead, establish that the previous writer has stopped. Read the target-project procedure, local instructions, checkpoint, task history and current Git state. Verify every active owner and receipt. Resume only the remaining approved work. Keep private evidence outside Git. Use the [evaluation table](INTERNAL-PLAN.md) after each approved project.

@@ -64,6 +64,12 @@ export function handoffSignal(key: string, revision: number, step: number) {
   return "TEAM HANDOFF " + key + " revision " + revision + " step " + step;
 }
 
+export function providerMode(provider: string) {
+  if (provider === "codex-second") return "handoff";
+  if (["codex", "codex-original", "codex-tractor", "claude"].includes(provider)) return "supervised";
+  return "manual";
+}
+
 export function assignment(
   task: BoardTask,
   provider: string,
@@ -92,7 +98,7 @@ export function assignment(
     prompt: [
       "Work on " +
         task.key +
-        " in this workspace. Check the latest task and existing sessions before starting. Stop if another writer is active or delivery is uncertain.",
+        " in this workspace. Check the latest task and session metadata once before starting. Use one available interface. Avoid unrelated activity and private transcripts. Stop if another writer is active or delivery is uncertain.",
       "Follow project instructions and stay within the task scope. Do not publish or change permissions.",
       "Role · " + role + ". " + roles[role],
       task.title,
@@ -111,7 +117,9 @@ export function assignment(
         ...(plan.practice ? ["Selected practice v1 · " + plan.practice] : []),
       ] : []),
       "Stay within your role even if the brief is broader. Do not delegate. Return evidence, limitations and next steps. Only move the task to review if the work is ready and board updates are authorized.",
-      ...(workerHandoff && plan ? [
+      ...(workerHandoff && plan && providerMode(provider) !== "handoff" ? [
+        "Supervised step. Do not change board status or signal release. Return evidence and wait for the operator to mark Done and close the session.",
+      ] : workerHandoff && plan ? [
         "Managed handoff enabled. The scheduler checks prerequisites before dispatch. Earlier cards may remain in progress with idle workers. Do not read other transcripts. Check for active writers and stop on uncertainty. Do not change board status. Only after meeting acceptance checks, stopping all work and resolving blockers, end your final reply with these two lines. Replace the brackets with a specific check and result. Omit the signal on failure, unresolved findings or uncertainty. This releases the checkout for the next approved worker. Do not resume work.",
         "Evidence: [check and result]\n" + handoffSignal(task.key, plan.revision, plan.step),
       ] : []),

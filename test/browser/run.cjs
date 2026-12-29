@@ -105,7 +105,7 @@ async function checkManaged(browser, width) {
   for (const [label, value] of Object.entries({
     "Plan goal": "Inspect the demo", "Task title": "New assignment", Owner: "Tester",
     "Acceptance check": "Demo loads", "Board task key": "DEMO-4",
-    Workspace: "w", Provider: "demo", Model: "m", "Proposed role": "tester",
+    Workspace: "w", Provider: "codex-second", Model: "m", "Proposed role": "tester",
   })) await page.getByLabel(label, { exact: true }).fill(value);
   await button("Confirm plan").click();
   const approve = button(/Approve and run revision 1/);
@@ -135,6 +135,13 @@ async function checkManaged(browser, width) {
   await page.getByText(/Revision 1 · stopped/).waitFor();
   assert.deepEqual(await page.evaluate(() => [window.runActions, window.scope.tasks.map(t => t.key), window.started]),
     [["approve", "pause", "resume", "stop"], ["DEMO-4"], 0]);
+  await button("Edit plan").click();
+  await page.getByLabel("Provider", {exact:true}).fill("grok");
+  await button("Confirm plan").click();
+  await page.getByText("Manual only", {exact:true}).waitFor();
+  await page.getByText(/requires manual execution in native Paseo/).waitFor();
+  assert.equal(await button(/Approve and run revision/).count(),0);
+  assert.equal(await button("Enable worker handoff").count(),0);
   await page.close();
 }
 async function checkPlan(page, width) {

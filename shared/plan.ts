@@ -51,6 +51,30 @@ export function newPlan(): Plan {
   return { goal: "", workspacePractice: "", steps: [newStep(1)], next: 2, revision: 0, confirmed: false };
 }
 
+// Reserve dangling references too. Adding a step must never satisfy one.
+export function nextStepId(plan: Plan) {
+  const reserved = new Set(plan.steps.flatMap(s => [s.id, ...s.after]));
+  let id = Number.isSafeInteger(plan.next) && plan.next > 0 ? plan.next : 1;
+  while (reserved.has(id)) id = id === Number.MAX_SAFE_INTEGER ? 1 : id + 1;
+  return id;
+}
+
+function ambiguous(plan: Plan, id: number) {
+  return !Number.isSafeInteger(id) || id < 1 || plan.steps.filter(s => s.id === id).length > 1;
+}
+
+export function repairStepIds(plan: Plan) {
+  if (!plan.steps.some(s => ambiguous(plan, s.id))) return plan;
+  const draft = revise(plan, { steps: [...plan.steps] });
+  plan.steps.forEach((s, index) => {
+    if (!ambiguous(plan, s.id)) return;
+    const id = nextStepId(draft);
+    draft.steps[index] = { ...s, id };
+    draft.next = id + 1;
+  });
+  return draft;
+}
+
 export function reviewPlan(plan: Plan) {
   const errors: string[] = [];
   const ordered: Step[] = [];
@@ -63,6 +87,7 @@ export function reviewPlan(plan: Plan) {
   const linked = new Set<string>();
   for (const step of plan.steps) {
     const label = "Step " + step.id;
+    if (!Number.isSafeInteger(step.id) || step.id < 1) errors.push(label + " needs a valid number.");
     if (steps.has(step.id)) errors.push(label + " appears twice.");
     steps.set(step.id, step);
     const key = step.boardKey.trim();

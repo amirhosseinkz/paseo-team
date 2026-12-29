@@ -656,6 +656,7 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
     { workspaceId: "wrong" },
     { directory: "/other" },
     { preview: "modified" },
+    { provider:"grok", preview:load("../shared/flow.ts").assignment(task,"grok","model","reviewer").prompt },
     { role: "builder" },
   ])
     await assert.rejects(run(rpc.startAssignment, { ...request, ...delta }));
@@ -1076,10 +1077,11 @@ for (const automatic of ["missing inventory", "alias", "ambiguous", "signal", "s
   const threads = [[], []];
   const agents = new Map();
   let remainingPct = null, lose = false;
+  const author = typeof automatic === "string" ? "codex-second" : "codex";
   const quotaSources = automatic === "alias" ? ["second-codex-usage"] :
-    automatic === "ambiguous" ? ["codex-second","second-codex-usage"] : ["codex","claude"];
+    automatic === "ambiguous" ? ["codex-second","second-codex-usage"] : [author,"claude"];
   const queue = {held:false,items:[]};
-  const entry = { turnId:"turn", seqEnd:4, provider:"codex", timestamp:task.updatedAt,
+  const entry = { turnId:"turn", seqEnd:4, provider:author, timestamp:task.updatedAt,
     item:{type:"assistant_message",text:"Evidence: Unit tests passed with exit 0.\nTEAM HANDOFF A2-1 revision 1 step 1"} };
   const prompts = [];
   let duringQuota = () => {};
@@ -1125,7 +1127,7 @@ for (const automatic of ["missing inventory", "alias", "ambiguous", "signal", "s
     revision:1, next:3, confirmed:true, goal:"Check", workspacePractice:"",
     steps: tasks.map((a,i) => ({ ...newStep(i+1), boardKey:a.key, workspace:workspaceId,
       owner:"Owner", title:a.title, acceptance:"Tests", model:"model", after:i?[1]:[],
-      provider:i?"claude":"codex", role:i?"reviewer":"builder" })),
+      provider:i?"claude":author, role:i?"reviewer":"builder" })),
   }};
   if (typeof automatic === "string") {
     if (automatic === "alias" || automatic === "ambiguous") {
@@ -1137,10 +1139,21 @@ for (const automatic of ["missing inventory", "alias", "ambiguous", "signal", "s
       return;
     }
     scope.workerHandoff = automatic !== "default";
+    if (automatic === "signal") {
+      for (const provider of ["grok", "unknown"]) {
+        const rejected = structuredClone(scope);
+        Object.assign(rejected.plan.steps[1], {provider, role:"builder"});
+        await assert.rejects(run("approve",undefined,rejected));
+      }
+      const supervised = structuredClone(scope);
+      supervised.plan.steps[0].provider = "codex";
+      await assert.rejects(run("approve",undefined,supervised));
+      assert.equal(agents.size,0);
+    }
     remainingPct = 80;
     const {runId,threadId} = await run("approve",undefined,scope);
     const worker = agents.get(threadId);
-    Object.assign(worker, { status:"idle",provider:"codex",model:"model",cwd:directory,
+    Object.assign(worker, { status:"idle",provider:author,model:"model",cwd:directory,
       pendingPermissions:[],updatedAt:task.updatedAt,lastUserMessageAt:task.updatedAt });
     async function check() {
       await run("pause",runId);
@@ -1197,6 +1210,7 @@ for (const automatic of ["missing inventory", "alias", "ambiguous", "signal", "s
     const next = await run("resume",runId);
     assert.equal(next.state,"running");
     assert.equal(agents.size,2);
+    assert.doesNotMatch(prompts[1],/TEAM HANDOFF/);
     assert.match(prompts[1],/A2-1 handed off or done/);
     assert.equal(tasks[0].status,"in_progress");
     assert.equal(worker.status,"idle");

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { playbooks } from "../shared/flow";
-import { newStep, revise, confirmPlan, reviewPlan, type Plan, type Step } from "../shared/plan";
+import { nextStepId, repairStepIds, newStep, revise, confirmPlan, reviewPlan, type Plan, type Step } from "../shared/plan";
 import { chrome } from "./visual";
 
 type Props = {
@@ -44,6 +44,7 @@ export function PlanEditor({ projectPractice, plan, save, theme, Button }: Props
     moveFocus("");
   }, [destination]);
   const review = reviewPlan(plan);
+  const repaired = repairStepIds(plan);
   if (!step) return <Button label="Add first step" action={() =>
     save(revise(plan, { steps: [newStep(plan.next)], next: plan.next + 1 }))} />;
   const ink = { color: c.foreground, lineHeight: 21 };
@@ -140,6 +141,11 @@ export function PlanEditor({ projectPractice, plan, save, theme, Button }: Props
                 );
               })}
             </>
+          ) : repaired !== plan ? (
+            <View style={{ gap: 8 }}>
+              <Text accessibilityRole="alert" style={ink}>Invalid or repeated step numbers. Repair preserves step details. Choose prerequisites again for ambiguous references before confirming.</Text>
+              <Button label="Repair step numbers" action={() => { save(repaired); moveFocus("Plan goal"); }} />
+            </View>
           ) : (
             <>
               {field("Plan goal", plan.goal, goal => save(revise(plan, { goal })))}
@@ -159,8 +165,9 @@ export function PlanEditor({ projectPractice, plan, save, theme, Button }: Props
                 {plan.steps.length < 50 && (
                   <Button label="Add step" action={() => {
                     moveFocus("Task title");
-                    choose(plan.next);
-                    save(revise(plan, { next: plan.next + 1, steps: [...plan.steps, newStep(plan.next)] }));
+                    const id = nextStepId(plan);
+                    choose(id);
+                    save(revise(plan, { next: id + 1, steps: [...plan.steps, newStep(id)] }));
                   }} />
                 )}
               </View>
@@ -184,6 +191,10 @@ export function PlanEditor({ projectPractice, plan, save, theme, Button }: Props
                 ))}
               </View>
               {field("Practice instructions", step.practice, practice => patch({ practice }))}
+              {step.after.includes(step.id) && (
+                <Button label="Clear self dependency" action={() =>
+                  patch({ after: step.after.filter(id => id !== step.id) })} />
+              )}
               {step.after.some(id => !plan.steps.some(s => s.id === id)) && (
                 <Button label="Clear missing prerequisites" action={() =>
                   patch({ after: step.after.filter(id => plan.steps.some(s => s.id === id)) })} />
