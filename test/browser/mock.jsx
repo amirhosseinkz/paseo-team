@@ -160,6 +160,10 @@ export const useRpc = (rpc) => async (q) => {
       };
     case "start":
       window.started++;
+      if (window.loseStart) {
+        window.pendingStart = "3";
+        throw Error("Lost start reply");
+      }
       window.linked = "new";
       window.launch = q;
       return { threadId: "new", state: "linked" };

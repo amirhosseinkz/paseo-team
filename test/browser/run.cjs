@@ -1298,6 +1298,47 @@ async function checkPicker(browser, width) {
     await keyButton("Confirm link");
     await firstRun.getByText(/blocked across all workspaces/).waitFor({ state: "hidden" });
     assert.deepEqual(await firstRun.evaluate(() => [window.started, window.writes, window.linked]), [0, ["attach"], "3"]);
+    await firstRun.getByText(/Session · 3 · error · Attached in Tasks/).waitFor();
+    await firstRun.evaluate(() => {
+      window.liveId = "3";
+      window.updateSession({ ...window.refs[3], labels: { task: "DEMO-4", role: "reviewer" } });
+    });
+    await firstRun.getByText(/reviewer · 3 · error · Attached in Tasks/).waitFor();
+    await firstRun.evaluate(() => window.updateSession({
+      lastActivityAt: new Date(Date.now() - 310000).toISOString(), labels: { task: "DEMO-4", role: "builder" },
+    }));
+    await firstRun.getByText(/builder · 3 · unknown · Attached in Tasks/).waitFor();
+    await keyButton("Open original thread");
+    assert.deepEqual(await firstRun.evaluate(() => window.opened.at(-1)), { serverId: "h", agentId: "3" });
+    for (const change of [{ hostId: "wrong" }, { id: "wrong" }, { workspaceId: "b" },
+      { labels: { task: "OTHER-1" } }]) {
+      await firstRun.evaluate(delta => window.updateSession({ ...window.refs[3], ...delta }), change);
+      await firstRun.getByText(/Session changed. Refresh and check Tasks/).waitFor();
+      assert.equal(await firstRun.getByRole("button", { name: "Open original thread" }).count(), 0);
+      await firstRun.evaluate(() => window.updateSession(window.refs[3]));
+      await firstRun.getByText(/Session · 3 · error · Attached in Tasks/).waitFor();
+    }
+    await firstRun.evaluate(() => {
+      window.linked = null;
+      window.loseStart = true;
+    });
+    await keyButton("Close");
+    await keyButton(/New assignment.*DEMO-4/);
+    await keyButton("demo");
+    await keyButton("Model M");
+    await keyButton("Preview assignment");
+    await start.evaluate(el => { el.click(); el.click(); });
+    await firstRun.getByText(/Start blocked or unconfirmed/).waitFor();
+    assert.ok(await start.isDisabled());
+    await keyButton("Close");
+    await keyButton("Switch workspace");
+    await firstRun.getByLabel("Search projects").fill("beta");
+    await keyButton(/Staging.*beta.*Enter office/);
+    await keyButton(/New assignment.*DEMO-4/);
+    await firstRun.getByText(/blocked across all workspaces/).waitFor();
+    assert.equal(await start.count(), 0);
+    assert.equal(await firstRun.getByText("Link an existing session").count(), 0);
+    assert.deepEqual(await firstRun.evaluate(() => [window.started, window.writes]), [1, ["attach", "start"]]);
     await firstRun.close();
     console.log("first-run OK");
     for (const width of [320, 390, 1024, 1180]) {

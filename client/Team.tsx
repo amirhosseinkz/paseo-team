@@ -4,6 +4,7 @@ import { Office } from "./Office";
 import { useEffect, useState, useRef } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import {
+  useAgent, type AgentRef,
   useAgents,
   useHosts,
   useRpc,
@@ -26,7 +27,7 @@ import {
 } from "../shared/board";
 import { useReports, reportTime } from "./capacity";
 import { Sessions } from "./Sessions";
-import { inScope } from "./activity";
+import { activity, inScope } from "./activity";
 import { filterTasks, names, order, playbooks } from "../shared/flow";
 import { useWorkspace, type WorkspaceRef } from "@getpaseo/plugin/client";
 import { Overview } from "./Overview";
@@ -350,6 +351,42 @@ function handoffBody(key: string, answers: string[]) {
     key + " · Handoff",
     ...handoffFields.map(([label], i) => label + ": " + answers[i].trim()),
   ].join("\n");
+}
+
+function TaskSession({ agent, host, workspace, taskKey, attached, label, navigation }: {
+  agent: AgentRef;
+  host: string;
+  workspace: string;
+  taskKey: string;
+  attached: boolean;
+  label: string;
+  navigation: PluginScreenProps["navigation"];
+}) {
+  const snapshot = useAgent(agent);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!snapshot) return;
+    const age = Date.now() - Date.parse(snapshot.lastActivityAt);
+    if (!(age >= 0 && age < 300000)) return;
+    const timer = setTimeout(() => tick(n => n + 1), 300001 - age);
+    return () => clearTimeout(timer);
+  }, [snapshot?.lastActivityAt]);
+  const item = snapshot && snapshot.id === agent.id && agent.hostId === host &&
+    (attached || snapshot.labels?.task === taskKey) &&
+    (!snapshot.labels?.task || snapshot.labels.task === taskKey)
+    ? activity(snapshot, host, workspace, Date.now()) : null;
+  if (!item) return <Text style={{ color: ice }}>Session changed. Refresh and check Tasks.</Text>;
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={{ color: ice, lineHeight: 20 }}>
+        {item.role} · {agent.id.slice(0, 8)} · {item.status} · {attached ? "Attached in Tasks" : "Task label only"}
+      </Text>
+      <View style={row}>
+        <Button label={label} primary disabled={!navigation}
+          action={() => navigation?.openAgent({ serverId: host, agentId: agent.id })} />
+      </View>
+    </View>
+  );
 }
 
 function Dashboard(
@@ -896,19 +933,9 @@ function Dashboard(
           <View style={hero}>
             <Text style={{ ...tag, color: mint }}>LINKED SESSIONS</Text>
             {owners.map((a, i) => (
-              <Button
-                key={a.id}
-                label={
-                  owners.length === 1
-                    ? "Open original thread"
-                    : "Open thread " + (i + 1)
-                }
-                primary
-                disabled={!navigation}
-                action={() =>
-                  navigation?.openAgent({ serverId: host.id, agentId: a.id })
-                }
-              />
+              <TaskSession key={a.id} agent={a} host={host.id} workspace={id} taskKey={task.key}
+                attached={!!detail.threads?.includes(a.id)} navigation={navigation}
+                label={owners.length === 1 ? "Open original thread" : "Open thread " + (i + 1)} />
             ))}
             <Text style={{ color: ice, lineHeight: 20 }}>
               Continue this task in its existing thread to avoid duplicate work.

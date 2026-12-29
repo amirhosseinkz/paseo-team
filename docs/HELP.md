@@ -24,6 +24,8 @@ Use **Getting started** on the project chooser to reopen the guide. Search for t
 
 Choose a ready task or explicitly save a new one. Team Kit checks common credential patterns before task creation and assignment. Inspect the full prompt yourself because no pattern check catches every private detail. Select the role, provider and model, then choose **Preview assignment**. Review the directory, provider and prompt. Cancel to leave without starting. **Start assignment** requests a session and may incur provider charges. Inspect the work and handle permission requests in the original Paseo thread.
 
+**Linked sessions** shows the role label, short session ID, activity status and link source. **Task label only** means the task is named in a session label but Tasks has not confirmed an attachment. A reviewer label alone cannot prove read-only access. Unknown activity does not establish that work has stopped. If a session changes identity, refresh and check Tasks.
+
 For a reservation in this project and workspace, the preview shows the task key, assigned role, short session ID and reason. Compare the ID with the original thread in Paseo. A different workspace sees only the reservation. An interrupted or unreadable reservation blocks Start. Keep unresolved deliveries on hold and ask the host operator to check the original session, board links and background work.
 
 ## Plan work
