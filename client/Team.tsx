@@ -161,6 +161,7 @@ function FirstRunNotice({
 
 export function Team(props: PluginScreenProps) {
   const { host, theme } = props;
+  const practices = useRef(new Map<string, string>());
   const plans = useRef(new Map<string, Plan>());
   const [firstRun, setFirstRun] = useState(!welcomeDismissed);
   function dismissWelcome() {
@@ -197,6 +198,7 @@ export function Team(props: PluginScreenProps) {
       <Bound
         key={current.key}
         {...props}
+        practices={practices.current}
         plans={plans.current}
         space={current}
         enter={enter}
@@ -221,6 +223,7 @@ export function Team(props: PluginScreenProps) {
   );
 }
 type BoundProps = PluginScreenProps & {
+  practices: Map<string, string>;
   plans: Map<string, Plan>;
   space: WorkspaceRef;
   change: () => void;
@@ -359,9 +362,12 @@ function Dashboard(
     id = space.id;
   const { host, navigation, theme } = props,
     c = theme.colors;
+  const practiceKey = JSON.stringify([host.id, projectId]);
   const planKey = JSON.stringify([host.id, projectId, id]);
   const [plan, setPlan] = useState(() => props.plans.get(planKey) ?? newPlan());
   function savePlan(next: Plan) {
+    if (next.confirmed && next.workspacePractice.trim())
+      props.practices.set(practiceKey, next.workspacePractice.trim());
     props.plans.set(planKey, next);
     setPlan(next);
   }
@@ -725,6 +731,7 @@ function Dashboard(
       />
     );
   }
+  const privateTask = unsafeNote(subject) || unsafeNote(goal);
   const form = (
     <View style={panel}>
       <Text style={heading}>New task</Text>
@@ -748,6 +755,7 @@ function Dashboard(
           </View>
         </>
       )}
+      {privateTask && <Text accessibilityRole="alert" style={muted}>Remove possible credentials before creating this task.</Text>}
       {field("Task title", subject, write, 200)}
       {field(
         "Goal, constraints and what counts as done",
@@ -796,7 +804,7 @@ function Dashboard(
             busy ||
             !stamp ||
             uncertain ||
-            !subject.trim()
+            privateTask || !subject.trim()
           }
           action={() =>
             run(async () => {
@@ -1330,7 +1338,7 @@ function Dashboard(
           {workspaceName} · {props.host.label || "Local host"}
           {board?.prefix ? "   ·   " + board.prefix : ""}
         </Text>
-        <PlanEditor plan={plan} save={savePlan} theme={theme} Button={Button} />
+        <PlanEditor projectPractice={props.practices.get(practiceKey)} plan={plan} save={savePlan} theme={theme} Button={Button} />
         {openSiblings && (
           <View style={{ gap: 4 }}>
             {siblings.map((sibling) => (

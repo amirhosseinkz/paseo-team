@@ -54,3 +54,24 @@ test("a credential-like instruction cannot enter a confirmed plan", () => {
   assert.match(reviewPlan(draft).errors.join(" "), /credentials/);
   assert.equal(confirmPlan(draft).confirmed, false);
 });
+
+test("all six practices retain exact project instructions and never select a provider", () => {
+  const { assignment, playbooks } = require("./shared/flow");
+  const { planForTask } = require("./shared/plan");
+  assert.deepEqual(playbooks.map(book => book.name), ["Discover", "Design", "Build", "Verify", "Launch", "Maintain"]);
+  const task = { key: "APP-1", title: "Demo", description: "", status: "todo", updatedAt: "2026-01-01T00:00:00Z" };
+  for (const book of playbooks) {
+    const confirmed = confirmPlan({ ...newPlan(), goal: "Check", workspacePractice: "Test the mobile layout.",
+      steps: [{ ...step(1), boardKey: task.key, practice: book.brief }] });
+    const { brief, step: selected } = planForTask(confirmed, task.key, [task]);
+    assert.equal(selected.provider, "");
+    assert.equal(selected.role, "");
+    const { prompt } = assignment(task, "demo", "model", "builder", brief);
+    assert.ok(prompt.includes("Selected practice v1 · " + book.brief));
+    assert.ok(prompt.includes("Project instructions · Test the mobile layout."));
+    assert.ok(prompt.includes("Use one writer per task and checkout"));
+    const edited = revise(confirmed, { workspacePractice: "token=synthetic" });
+    assert.equal(confirmPlan(edited).confirmed, false);
+    assert.equal(planForTask(edited, task.key, [task]).brief, undefined);
+  }
+});

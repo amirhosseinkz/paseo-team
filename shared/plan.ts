@@ -32,6 +32,7 @@ export type Step = {
   role: string;
 };
 export type Plan = {
+  workspacePractice: string;
   goal: string;
   steps: Step[];
   next: number;
@@ -47,15 +48,15 @@ export function newStep(id: number): Step {
 }
 
 export function newPlan(): Plan {
-  return { goal: "", steps: [newStep(1)], next: 2, revision: 0, confirmed: false };
+  return { goal: "", workspacePractice: "", steps: [newStep(1)], next: 2, revision: 0, confirmed: false };
 }
 
 export function reviewPlan(plan: Plan) {
   const errors: string[] = [];
   const ordered: Step[] = [];
   const steps = new Map<number, Step>();
-  const values = [plan.goal, ...plan.steps.flatMap(step => Object.values(step))];
-  if (values.some(value => typeof value === "string" && credentialPatterns.some(p => p.test(value))))
+  const values = [plan.goal, plan.workspacePractice, ...plan.steps.flatMap(step => Object.values(step))];
+  if (values.some(value => typeof value === "string" && unsafeNote(value)))
     errors.push("Remove possible credentials from the plan.");
   if (!plan.goal.trim()) errors.push("Describe the goal.");
   if (!plan.steps.length) errors.push("Add a step.");
@@ -97,7 +98,7 @@ export function reviewPlan(plan: Plan) {
   return { errors, ordered: errors.length ? [] : ordered };
 }
 
-export function revise(plan: Plan, changes: Partial<Pick<Plan, "goal" | "steps" | "next">>): Plan {
+export function revise(plan: Plan, changes: Partial<Pick<Plan, "goal" | "workspacePractice" | "steps" | "next">>): Plan {
   return { ...plan, ...changes, confirmed: false };
 }
 
@@ -131,7 +132,7 @@ export function planForTask(
       key, revision: plan.revision, step: step.id, goal: plan.goal.trim(),
       title: step.title.trim(), owner: step.owner.trim(), acceptance: step.acceptance.trim(),
       reviewer: step.reviewer.trim(), skills: step.skills.trim(), practice: step.practice.trim(),
-      prerequisites,
+      workspacePractice: plan.workspacePractice.trim(), prerequisites,
     },
   };
 }

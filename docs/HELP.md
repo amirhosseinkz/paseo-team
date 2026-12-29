@@ -22,7 +22,7 @@ A board move, idle session or missing reply keeps the reservation. If a launch w
 
 Use **Getting started** on the project chooser to reopen the guide. Search for the project and choose the workspace where the agent should run. If **Connect Tasks** appears, link one board in Tasks and press **Refresh**. Resolve multiple links before continuing. On a read-only board, check that automatic starts are off.
 
-Choose a ready task or explicitly save a new one. Select the role, provider and model, then choose **Preview assignment**. Review the directory, provider and prompt. Cancel to leave without starting. **Start assignment** requests a session and may incur provider charges. Inspect the work and handle permission requests in the original Paseo thread.
+Choose a ready task or explicitly save a new one. Team Kit checks common credential patterns before task creation and assignment. Inspect the full prompt yourself because no pattern check catches every private detail. Select the role, provider and model, then choose **Preview assignment**. Review the directory, provider and prompt. Cancel to leave without starting. **Start assignment** requests a session and may incur provider charges. Inspect the work and handle permission requests in the original Paseo thread.
 
 For a reservation in this project and workspace, the preview shows the task key, assigned role, short session ID and reason. Compare the ID with the original thread in Paseo. A different workspace sees only the reservation. An interrupted or unreadable reservation blocks Start. Keep unresolved deliveries on hold and ask the host operator to check the original session, board links and background work.
 
@@ -35,6 +35,12 @@ When a required field is blank, **Confirm plan** opens the first incomplete step
 **Confirm plan** shows the work in dependency order. Each step groups missing details under **Unknown**. If another step depends on one you want to remove, choose **Go to step** and deselect the prerequisite there. Repeat for each dependent step, then return to remove the original step. After confirmation, keyboard focus moves to **Edit plan**. Choosing it returns focus to the goal and invalidates confirmation until you confirm a new revision. Planning creates no board records or sessions.
 
 Use **Hide plan** to return to the dashboard. Each workspace keeps its own draft while this Team Kit screen is open. Closing or reloading the screen clears these local plans. Keep secrets and private evidence out of the editor.
+
+### Reuse project instructions
+
+Enter **Project instructions** for guidance that applies to all steps. After confirming, open another workspace in the same project and choose **Use last project instructions** to copy the last nonempty confirmed instructions. A copy is editable and does not change another plan. Closing Team Kit clears this local history.
+
+Discover, Design, Build, Verify, Launch and Maintain supply editable instructions for a single step. The prompt includes both the step practice and project instructions. Automatic scheduling, role selection and queue refill remain off. Choosing a practice does not assign a worker.
 
 ### Connect a plan to Tasks
 

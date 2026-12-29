@@ -185,6 +185,7 @@ const planBrief = z.strictObject({
   reviewer: text(500),
   skills: text(500),
   practice: text(1000),
+  workspacePractice: text(500).optional(),
   prerequisites: z.array(z.strictObject({ key, updatedAt: z.iso.datetime() })).max(49),
 });
 export type PlanBrief = z.infer<typeof planBrief>;

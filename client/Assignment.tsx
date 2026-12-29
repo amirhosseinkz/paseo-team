@@ -8,7 +8,7 @@ import {
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
 import { checkoutStatus, startAssignment, boardShow, type BoardTask, type CheckoutStatus } from "../shared/board";
-import type { planForTask } from "../shared/plan";
+import { unsafeNote, type planForTask } from "../shared/plan";
 import { assignment, availableProviders, roles, type Role } from "../shared/flow";
 
 type Props = Pick<PluginScreenProps, "host" | "theme"> & {
@@ -321,7 +321,12 @@ function Picker({
         button("Preview assignment", () => {
           setMessage("");
           setCheckout(undefined);
-          setPreview(assignment(task, provider, model, role, planning.brief));
+          const next = assignment(task, provider, model, role, planning.brief);
+          if (unsafeNote(next.prompt)) {
+            setMessage("Remove possible credentials from the task or plan before previewing.");
+            return;
+          }
+          setPreview(next);
         })}
       {preview && (
         <>

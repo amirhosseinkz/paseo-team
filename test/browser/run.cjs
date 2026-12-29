@@ -75,6 +75,7 @@ async function checkPlan(page, width) {
   await expectFocus(page.getByLabel("Plan goal"));
   await audit(page, "incomplete plan " + width);
   await fill("Plan goal", "Ready the demo");
+  await fill("Project instructions", "Run the fixture suite.");
   await fill("Task title", "Prepare the fixture");
   await fill("Owner", "Builder");
   await fill("Acceptance check", "Fixture loads");
@@ -128,6 +129,10 @@ async function checkPlan(page, width) {
   await button(/Staging.*beta.*Enter office/).click();
   await button("Plan work").click();
   assert.equal(await page.getByLabel("Plan goal").inputValue(), "");
+  assert.equal(await page.getByLabel("Project instructions").inputValue(), "");
+  await button("Use last project instructions").click();
+  assert.equal(await page.getByLabel("Project instructions").inputValue(), "Run the fixture suite.");
+  await fill("Project instructions", "Separate draft");
   await button("Switch workspace").click();
   await page.getByLabel("Search projects").fill("main");
   await button(/Main.*main.*Enter office/).click();
@@ -1300,6 +1305,9 @@ async function checkPicker(browser, width) {
       await click("New task");
       await click("Launch");
       await p.getByText(/Anyone with board access/).waitFor();
+      await p.getByLabel("Task title").fill("token=synthetic");
+      await p.getByText(/Remove possible credentials before creating/).waitFor();
+      assert.ok(await p.getByRole("button", { name: "Create task", exact: true }).isDisabled());
       await p.getByLabel("Task title").fill("Prepare release");
       assert.match(
         await p
@@ -1397,6 +1405,7 @@ async function checkPicker(browser, width) {
       await click("Preview assignment");
       await p.getByText(/Confirmed plan revision 2 · step 2/).waitFor();
       await p.getByText(/Prerequisites · DEMO-3 done/).waitFor();
+      await p.getByText(/Project instructions · Run the fixture suite/).waitFor();
       await p.getByText(/Selected practice v1 · Compare the fixture/).waitFor();
       assert.equal(await p.evaluate(() => window.started), 0);
       if (width === 320) {

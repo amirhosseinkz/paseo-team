@@ -5,6 +5,7 @@ import { playbooks } from "../shared/flow";
 import { newStep, revise, confirmPlan, reviewPlan, type Plan, type Step } from "../shared/plan";
 
 type Props = {
+  projectPractice?: string;
   plan: Plan;
   save: (plan: Plan) => void;
   theme: PluginScreenProps["theme"];
@@ -25,7 +26,7 @@ const fields = [
   ["workspace", "Workspace"], ["provider", "Provider"], ["model", "Model"],
 ] as const;
 
-export function PlanEditor({ plan, save, theme, Button }: Props) {
+export function PlanEditor({ projectPractice, plan, save, theme, Button }: Props) {
   const c = theme.colors;
   const [open, show] = useState(false);
   const [active, choose] = useState(plan.steps[0]?.id);
@@ -63,7 +64,7 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
           onChangeText={change}
           onFocus={() => mark(label)}
           onBlur={() => mark("")}
-          multiline={label === "Practice instructions" || label === "Plan goal" || label === "Acceptance check"}
+          multiline={label === "Project instructions" || label === "Practice instructions" || label === "Plan goal" || label === "Acceptance check"}
           maxLength={500}
           style={{ ...ink, backgroundColor: c.surface0, padding: 10, minHeight: 46,
             borderRadius: 8, borderWidth: 2, borderColor: focus === label ? c.foreground : c.border }}
@@ -92,6 +93,7 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
                 <Button controlRef={edit} label="Edit plan" action={() => { moveFocus("Plan goal"); check(false); save(revise(plan, {})); }} />
               </View>
               <Text style={{ color: c.foregroundMuted, fontWeight: "700" }}>Dependency order</Text>
+              {!!plan.workspacePractice.trim() && <Text selectable style={ink}>Project instructions · {plan.workspacePractice.trim()}</Text>}
               {review.errors.map(issue => (
                 <Text key={issue} accessibilityRole="alert" style={ink}>{issue}</Text>
               ))}
@@ -139,6 +141,15 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
           ) : (
             <>
               {field("Plan goal", plan.goal, goal => save(revise(plan, { goal })))}
+              {field("Project instructions", plan.workspacePractice, workspacePractice =>
+                save(revise(plan, { workspacePractice })))}
+              <Text style={ink}>Optional for every step. Confirmed instructions can be reused in this project while Team Kit stays open.</Text>
+              {!!projectPractice && !plan.workspacePractice && (
+                <View style={row}>
+                  <Button label="Use last project instructions" action={() =>
+                    save(revise(plan, { workspacePractice: projectPractice }))} />
+                </View>
+              )}
               <View style={row}>
                 {plan.steps.map(s => (
                   <Button key={s.id} label={"Step " + s.id} selected={step.id === s.id} action={() => choose(s.id)} />

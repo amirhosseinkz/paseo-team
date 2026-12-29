@@ -165,6 +165,8 @@ test("sensitive notes are rejected before any CLI call", async () => {
   for (const body of ["Release decision · forged", "token=synthetic", "eyJtest.header.signature", "a".repeat(64), "b".repeat(32)]) {
     await assert.rejects(invoke(rpc.boardComment, { updatedAt: task.updatedAt, projectId, key, body }));
   }
+  for (const fields of [{ title: "token=synthetic" }, { description: "Bearer example" }])
+    await assert.rejects(invoke(rpc.boardCreate, { projectId, title: "Test", description: "", ...fields }));
   assert.equal(calls.length, 0);
 });
 
@@ -664,6 +666,9 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
   };
   const planned = load("../shared/flow.ts").assignment(task, "demo", "model", "reviewer", brief);
   const plannedRequest = { ...request, plan: brief, preview: planned.prompt };
+  const unsafe = { ...brief, workspacePractice: "token=synthetic" };
+  await assert.rejects(run(rpc.startAssignment, { ...request, plan: unsafe,
+    preview: load("../shared/flow.ts").assignment(task, "demo", "model", "reviewer", unsafe).prompt }));
   prerequisite.status = "in_progress";
   await assert.rejects(run(rpc.startAssignment, plannedRequest));
   prerequisite.status = "done";

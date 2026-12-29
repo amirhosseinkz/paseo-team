@@ -505,7 +505,7 @@ export function registerBoard(
         )
           throw Error();
         const spec = assignment(t, q.provider, q.model, q.role, q.plan);
-        if (spec.prompt !== q.preview) throw Error();
+        if (unsafeNote(spec.prompt) || spec.prompt !== q.preview) throw Error();
         const threadId = randomUUID();
         await mkdir(receiptDir, { recursive: true, mode: 0o700 });
         // Serialize check and replacement even across plugin instances.
@@ -748,6 +748,7 @@ export function registerBoard(
   server.handle(boardCreate, (input) =>
     guarded(async () => {
       const { projectId, title, description } = boardCreate.input.parse(input);
+      if (unsafeNote(title) || unsafeNote(description ?? "")) throw Error();
       const project = await resolve(projectId, true);
       const args = ["create", "--project", project.id, "--title=" + title];
       if (description) args.push("--description=" + description);
