@@ -29,3 +29,15 @@ On a mismatch or failed smoke check, pause new work. Restore the previous plugin
 For a defect, keep its task key and affected revision, assign an owner, record severity, reproduction with synthetic data, known impact and next check. Link the regression test, fix revision and independent recheck on the same card. A patch needs its own decision and post-release smoke results.
 
 Example for a lost attachment reply in M5. The host integration owner reproduces a pending start with an existing link. A different workspace must stay blocked. The exact original link must reconcile without a second attachment. The regression is in test/board.cjs. Real-host verification remains outstanding.
+
+## Live identity check
+
+The coordinator can run `node test/live-read.cjs PREFIX PREFIX-1 PREFIX-2` with two approved cards from one board. Each needs one attached session in a distinct active workspace. Run from the checkout with dependencies installed and Paseo Tasks available. The check calls the local board adapter and compares fresh task revisions and each session link with the CLI and the canonical workspace directory. It checks for pending assignment receipts. It emits only a summary and a failing code location. It does not create sessions, write cards or prove that the managed scheduler dispatched the sessions.
+
+| Scenario | Evidence | Outstanding check |
+| --- | --- | --- |
+| Two supervised assignments | Two named providers on separate worktrees from the same base passed the read-only identity check. Both were started through Paseo. | Verify a separate managed run from the installed UI. Use a supervised project with disposable Ready tasks. |
+| Queue progression | Host fixtures cover quota recovery, stale tasks, reopened writers, background jobs, duplicate approvals and interrupted delivery. | Observe closed-session handoff and quota reporting on a supported host. Verify an interrupted reply cannot create another worker. |
+| Client accessibility | Browser fixtures cover four widths, keyboard controls, forced reduced motion and automated checks. | Check native focus, screen-reader announcements and device layouts with the accessibility reviewer. |
+
+For a live managed test, use two harmless, independently reviewable tasks with separate providers. Preview both prompts and confirm only one plan revision. Pause before finishing the first task. Verify the second stays unstarted until resume, the first card reaches Done and the first session closes. Verify the second card has exactly one linked session. Record pass or failure, host version and any remaining receipts without private content. Stop the queue, reconcile any holds and close only the test sessions. A plugin reload ends all running approvals.

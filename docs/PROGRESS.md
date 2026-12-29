@@ -17,8 +17,8 @@ Each cell represents one verified milestone. The count tracks tested batches on 
 | M6 · Locally verified · Planning and team practices | Turn a goal into reviewable assignments with owners and dependencies. | A sample plan identifies blocked work, review responsibility and explicit start decisions. | Session-local editor and dependency validation implemented. Linked steps and editable practices flow into manual preview. Verify live host behavior before release. |
 | M7 · Locally verified · Capacity and recovery | Resume safely when a writer stalls or reaches a limit. | Missing usage is shown as unknown. A recovery drill preserves the checkpoint and holds uncertain delivery. | Host capacity, quota, expiration and reconnect checks added. Synthetic transfer checks cover closed, open, missing and resumed writers, background work and lost replies. Live recovery remains open. |
 | M8 · Evidence and shipping | Review exactly what changed before approving a release. | Link checks to a revision, reject stale approval and rehearse rollback. | Local review checks linked identities and committed revision. Rehearsed isolated source upgrade and rollback. Decision workflow tested with fixtures. Real sign-off and release approval remain open. |
-| M9 · Live reliability and privacy | Keep project boundaries and private data intact during failures. | Approved live checks cover disconnects, denied access, duplicate replies and redacted output. | Live starts are off. Continue isolated checks. |
-| M10 · Release and maintenance | Keep upgrades reversible and support ownership clear. | Record release approval, clean install, upgrade and rollback results, and a maintenance owner. | The isolated d970f24 → 59d7fce → d970f24 run passed 51, 53 and 51 tests. All 26 package files matched. Check the [release checklist](RELEASE.md) on a supported host. |
+| M9 · Live reliability and privacy | Keep project boundaries and private data intact during failures. | Approved live checks cover disconnects, denied access, duplicate replies and redacted output. | Two live Paseo assignments passed read-only session and checkout matching. Managed dispatch, disconnect and recovery on a supported host remain open. |
+| M10 · Release and maintenance | Keep upgrades reversible and support ownership clear. | Record release approval, clean install, upgrade and rollback results, and a maintenance owner. | The isolated 7888247 → 1db5527 → 7888247 run passed 54, 56 and 54 tests. All 27 package files matched. Check the [release checklist](RELEASE.md) on a supported host. |
 
 ## Local batches
 
@@ -39,11 +39,13 @@ Each cell represents one verified milestone. The count tracks tested batches on 
 | `a6acc37` | Session identity changes, double-click and lost launch reply |
 | `55adeba` | Exact handoff text, one-use approval and interrupted transfer guards |
 
+Managed execution at `1db5527` adds opt-in sequential starts, prompt review, pause, resume, stop and quota reserve recovery. See [managed execution](HELP.md#managed-execution) for the approval boundary.
+
 M5–M7 count local fixtures only. Checkout protection covers Team Kit starts. An operator must check independent writers and confirm which account a reported quota applies to. Native accessibility, live recovery, independent approval and release remain open.
 
 ## Verification and handoff
 
-Local revision `55adeba` passed `npm run typecheck`, all 54 tests in `npm test` and the [synthetic browser checks](../README.md#browser-regression-checks) at 320, 390, 1024 and 1180 pixels. Browser fixtures use simulated tasks and sessions. Count a new cell only after the batch passes its checks and its reviewed revision lands on main.
+Local revision `1db5527` passed `npm run typecheck`, all 56 tests in `npm test` and the [synthetic browser checks](../README.md#browser-regression-checks) at 320, 390, 1024 and 1180 pixels. Browser fixtures use simulated tasks and sessions. Count a new cell only after the batch passes its checks and its reviewed revision lands on main.
 
 1. **Before writing**, check the task history, existing thread, assigned owner and checkout. Agree on the goal and files.
 2. **Before handing off**, record the revision, files, checks, blockers and next action on the task. Keep secrets and private evidence out of the note. Use [Prepare handoff](../README.md#prepare-a-handoff) and review the comment before posting.
