@@ -42,7 +42,7 @@ Use **Hide plan** to return to the dashboard. Each workspace keeps its own draft
 
 Enter **Project instructions** for guidance that applies to all steps. After confirming, open another workspace in the same project and choose **Use last project instructions** to copy the last nonempty confirmed instructions. A copy is editable and does not change another plan. Closing Team Kit clears this local history.
 
-Discover, Design, Build, Verify, Launch and Maintain supply editable instructions for a single step. The prompt includes both the step practice and project instructions. Automatic scheduling, role selection and queue refill remain off. Choosing a practice does not assign a worker.
+Discover, Design, Build, Verify, Launch and Maintain supply editable instructions for a single step. The prompt includes both the step practice and project instructions. Practices never start a session or add work to the queue. Choosing a practice does not assign a worker.
 
 ### Connect a plan to Tasks
 
@@ -109,3 +109,13 @@ An acknowledged link resolves delivery only. Check session status and background
 ### When an ownership change is on hold
 
 An approval applies once to the exact handoff text, next owner and task revision. Edit the draft and review it again if any detail changes. An in-progress or uncertain transfer blocks a new assignment, use of that task as a completed prerequisite and release review. Inspect the original thread and compare the full posted comment including its submission ID. A missing thread link or a board status change cannot clear the hold.
+
+## Managed execution
+
+Use **Plan work** to prepare an ordered list of up to 50 steps. Link each step to a distinct Ready task with no existing session. Set the workspace ID, role, provider and model explicitly. Use one workspace for the whole plan. A reviewer step must depend on the work it reviews and use a different recognized provider family from each direct prerequisite. The reviewer brief requests read-only work. Verify actual provider permissions before treating a review as independent.
+
+**Confirm plan** saves a local revision without starting anything. Review the workspace directory, ordered task list and each **Review prompt**. A later prompt shows prerequisites as they must appear at dispatch. Only **Approve and run revision** authorizes the listed sessions and their provider costs. Keep automatic starts off on the Tasks board.
+
+Team Kit checks the active run every 15 seconds. It waits for Done, a closed session and no background work before starting another step. An idle session still owns the checkout. Review the evidence and close the session in Paseo when finished. A fresh report must show more than 10% remaining in every provider window. At or below that reserve Team Kit checks again every minute. Missing, ambiguous or stale reports require investigation and **Resume approved run**. Team Kit does not switch accounts or retry an uncertain launch.
+
+**Pause** and **Stop queue** prevent future dispatches. They leave current sessions and starts already in progress alone. Changing a draft does not change an approved run. Stop the queue before changing scope. Restarting the plugin expires approval. Check linked sessions and delivery receipts before approving any remaining steps as a new plan. Approval never covers release, publishing or destructive operations.

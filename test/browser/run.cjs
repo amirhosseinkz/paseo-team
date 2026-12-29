@@ -100,6 +100,9 @@ async function checkManaged(browser, width) {
   const approve = button(/Approve and run revision 1/);
   await approve.waitFor();
   assert.deepEqual(await page.evaluate(() => window.runActions ?? []), []);
+  await button("Review prompt DEMO-4").click();
+  await page.getByText(/Acceptance check · Demo loads/).waitFor();
+  await button("Hide prompt DEMO-4").click();
   await preview(page, width, "managed", approve);
   await audit(page, "managed " + width);
   await approve.press("Enter");

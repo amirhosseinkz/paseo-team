@@ -101,7 +101,7 @@ export function assignment(
         "Required skills · " + (plan.skills || "Unknown"),
         "Prerequisites · " + (plan.prerequisites.map(p => p.key + " done").join(", ") || "None"),
         "Acceptance check · " + plan.acceptance,
-        "Workspace practice v1 · Use the main workspace unless separate context is needed. Compare checkout paths before parallel work. Use one writer per task and checkout. Review in a separate context. Require manual preview and start. Keep private evidence off the board. Record verified checks and unfinished work at handoff. Keep core actions accessible without graphics. Stop on uncertainty.",
+        "Workspace practice v1 · Use the main workspace unless separate context is needed. Compare checkout paths before parallel work. Use one writer per task and checkout. Review in a separate context. Require a manual preview and start or explicit approval of a managed plan. Keep private evidence off the board. Record verified checks and unfinished work at handoff. Keep core actions accessible without graphics. Stop on uncertainty.",
         ...(plan.workspacePractice ? ["Project instructions · " + plan.workspacePractice] : []),
         ...(plan.practice ? ["Selected practice v1 · " + plan.practice] : []),
       ] : []),

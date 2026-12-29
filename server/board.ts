@@ -981,6 +981,7 @@ export function registerBoard(
     const board = await resolve(q.projectId,true);
     const { owner } = await checkout(paseo,q);
     const ids = new Map<string,string>();
+    const completedThreads: string[] = [];
     for (const step of ordered) {
       const approved = tasks.find(t => t.key === step.boardKey);
       if (!approved || approved.status !== "todo" || step.workspace !== q.workspaceId) throw Error();
@@ -994,6 +995,7 @@ export function registerBoard(
       }
       const data = await lookup(board,approved.key);
       if (data.task.idea || data.taskThreads?.length !== 0 || await pending(data.task.id) ||
+          await transferBlocked(data) || data.task.stage !== approved.stage ||
           data.task.updatedAt !== approved.updatedAt || data.task.status !== approved.status ||
           data.task.title !== approved.title || data.task.description !== approved.description ||
           unsafeNote(approved.title + "\n" + approved.description)) throw Error();
@@ -1007,6 +1009,7 @@ export function registerBoard(
     async function advance() {
       if (disposed || run.busy || status.state !== "running") return;
       run.busy = true;
+      let waitingForQuota = false;
       let reason = "Check board revisions, links and checkout before resuming.";
       try {
         const project = await resolve(q.projectId,true);
@@ -1020,7 +1023,14 @@ export function registerBoard(
               t.description !== task.description || t.stage !== task.stage ||
               await pending(t.id) || await transferBlocked(data)) throw Error();
           if (i < status.completed) {
-            if (t.status !== "done" || t.updatedAt !== task.updatedAt) throw Error();
+            const previous = completedThreads[i];
+            if (t.status !== "done" || t.updatedAt !== task.updatedAt ||
+                data.taskThreads?.length !== 1 || data.taskThreads[0].taskId !== t.id ||
+                data.taskThreads[0].workspaceId !== q.workspaceId ||
+                data.taskThreads[0].threadId !== previous) throw Error();
+            const writer = await verifiedAgent(paseo, q.projectId, q.workspaceId, previous, true);
+            if (writer.status !== "closed" || writer.backgroundWork?.count !== 0 ||
+                writer.labels?.task !== t.key || writer.labels.role !== step.role) throw Error();
             continue;
           }
           if (status.threadId) {
@@ -1037,6 +1047,7 @@ export function registerBoard(
             }
             task.status = "done";
             task.updatedAt = t.updatedAt;
+            completedThreads.push(status.threadId);
             status.completed++;
             delete status.threadId;
             continue;
@@ -1059,9 +1070,14 @@ export function registerBoard(
               const age = now - Date.parse(p?.fetchedAt ?? "");
               if (matches.length !== 1 || p.status !== "available" || !(age >= 0 && age < 300000) ||
                   !p.windows.length || !p.windows.every(w => typeof w.remainingPct === "number" &&
-                    w.remainingPct > 10 && w.remainingPct <= 100 &&
+                    w.remainingPct >= 0 && w.remainingPct <= 100 &&
                     (w.resetsAt == null || Date.parse(w.resetsAt) > now))) throw Error();
               if (disposed || status.state !== "running") throw Error();
+              if (p.windows.some(w => w.remainingPct! <= 10)) {
+                waitingForQuota = true;
+                reason = t.key + " · quota at reserve. Checking again in one minute.";
+                throw Error();
+              }
               reason = "Check delivery and checkout receipts for " + t.key;
             });
           status.threadId = result.threadId;
@@ -1073,13 +1089,13 @@ export function registerBoard(
         status.message = "All linked tasks completed";
       } catch {
         if (status.state === "running") {
-          status.state = "held";
+          if (!waitingForQuota) status.state = "held";
           status.message = reason;
         }
       } finally {
         run.busy = false;
         if (!disposed && status.state === "running") {
-          run.timer = setTimeout(() => void advance(), 15000);
+          run.timer = setTimeout(() => void advance(), waitingForQuota ? 60000 : 15000);
           run.timer.unref();
         }
       }

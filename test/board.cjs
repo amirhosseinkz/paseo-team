@@ -1074,7 +1074,7 @@ for (const automatic of [true, false]) test(automatic
   const tasks = [{ ...task }, { ...task, key: "A2-2", id: "review" }];
   const threads = [[], []];
   const agents = new Map();
-  let remainingPct = 0, lose = false;
+  let remainingPct = null, lose = false;
   const host = { paseo: {
     providers: { listUsage: async () => ({ providers: ["codex","claude"].map(providerId => ({
       providerId, status: "available", fetchedAt: new Date().toISOString(), windows: [{ remainingPct }],
@@ -1116,9 +1116,19 @@ for (const automatic of [true, false]) test(automatic
   }};
   if (automatic) {
     t.mock.timers.enable({ apis:["setTimeout"] });
-    remainingPct = 80;
+    remainingPct = 10;
     const initial = await run("approve",undefined,scope);
     assert.equal(initial.state,"running");
+    assert.match(initial.message,/quota at reserve/);
+    assert.equal(agents.size,0);
+    remainingPct = 80;
+    t.mock.timers.tick(59999);
+    assert.equal(agents.size,0);
+    t.mock.timers.tick(1);
+    for (let n=0; n<1000; n++) {
+      await new Promise(resolve => setImmediate(resolve));
+      if ((await run("status")).threadId) break;
+    }
     for (let i=0; i<2; i++) {
       assert.equal(agents.size,i+1);
       tasks[i].status = "done";
@@ -1158,6 +1168,18 @@ for (const automatic of [true, false]) test(automatic
   assert.equal((await run("resume",runId)).state,"held");
   assert.equal(agents.size,1);
   tasks[1].updatedAt = task.updatedAt;
+  const prior = agents.get(threads[0][0].threadId);
+  prior.status = "running";
+  assert.equal((await run("resume",runId)).state,"held");
+  prior.status = "closed";
+  prior.backgroundWork.count = 1;
+  assert.equal((await run("resume",runId)).state,"held");
+  prior.backgroundWork.count = 0;
+  const original = threads[0][0].threadId;
+  threads[0][0].threadId = require("node:crypto").randomUUID();
+  assert.equal((await run("resume",runId)).state,"held");
+  assert.equal(agents.size,1);
+  threads[0][0].threadId = original;
   lose = true;
   const review = await run("resume",runId);
   assert.equal(review.state,"held");
