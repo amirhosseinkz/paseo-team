@@ -168,5 +168,14 @@ export const checkoutStatus = defineRpc({
     workspaceId: projectId,
     directory: text(4096).min(1),
   }),
-  output: z.enum(["available", "reserved", "unknown"]),
+  output: z.strictObject({
+    state: z.enum(["available", "reserved", "unknown", "locked"]),
+    owner: z.strictObject({
+      key,
+      role: startAssignment.input.shape.role,
+      session: z.string().regex(/^[0-9a-f]{8}$/i),
+      reason: z.enum(["delivery", "background", "session"]),
+    }).optional(),
+  }),
 });
+export type CheckoutStatus = z.infer<typeof checkoutStatus.output>;

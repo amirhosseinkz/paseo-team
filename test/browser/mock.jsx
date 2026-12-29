@@ -151,7 +151,12 @@ export const useRpc = (rpc) => async (q) => {
     window.writes.push(method);
   switch (method) {
     case "checkout":
-      return window.checkoutState || "available";
+      return {
+        state: window.checkoutState || "available",
+        owner: window.checkoutState === "reserved"
+          ? { key: "DEMO-2", session: "ab123456", role: "builder", reason: "delivery" }
+          : undefined,
+      };
     case "start":
       window.started++;
       window.linked = "new";

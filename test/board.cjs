@@ -542,7 +542,7 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const workspaceId = "w",
     directory = dir;
-  let closed = false;
+  let closed = false, background = 0;
   const spec = load("../shared/flow.ts").assignment(
     task,
     "demo",
@@ -603,7 +603,7 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
             id,
             workspaceId,
             labels: spec.labels,
-            backgroundWork: { count: 0 },
+            backgroundWork: { count: background },
             status: closed ? "closed" : "running",
           }),
         }),
@@ -639,10 +639,16 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
   links.length = 0;
   status = "todo";
   const target = { projectId, workspaceId, directory };
-  assert.equal(await session()(rpc.checkoutStatus, target), "reserved");
+  assert.deepEqual(await session()(rpc.checkoutStatus, target), {
+    state: "reserved", owner: { key, role: "reviewer", session: id.slice(0, 8), reason: "session" },
+  });
   await assert.rejects(session()(rpc.startAssignment, request));
   closed = true;
-  assert.equal(await session()(rpc.checkoutStatus, target), "available");
+  background = 1;
+  assert.equal((await session()(rpc.checkoutStatus, target)).owner.reason, "background");
+  await assert.rejects(session()(rpc.startAssignment, request));
+  background = 0;
+  assert.deepEqual(await session()(rpc.checkoutStatus, target), { state: "available" });
   lose = true;
   assert.equal((await run(rpc.startAssignment, request)).state, "unconfirmed");
   const restarted = session();
@@ -650,6 +656,17 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
     (await restarted(rpc.boardShow, { projectId, key })).pending,
     id,
   );
+  await assert.rejects(restarted(rpc.startAssignment, request));
+  assert.equal((await restarted(rpc.checkoutStatus, target)).owner.reason, "delivery");
+  const owner = path.join(dir, fs.readdirSync(dir).find(f => f.startsWith("writer-")));
+  const claim = JSON.parse(fs.readFileSync(owner, "utf8"));
+  fs.writeFileSync(owner, JSON.stringify({ ...claim, projectId: "foreign" }));
+  assert.deepEqual(await restarted(rpc.checkoutStatus, target), { state: "reserved" });
+  fs.writeFileSync(owner, "{");
+  assert.deepEqual(await restarted(rpc.checkoutStatus, target), { state: "unknown" });
+  await assert.rejects(restarted(rpc.startAssignment, request));
+  fs.mkdirSync(owner + ".lock");
+  assert.deepEqual(await restarted(rpc.checkoutStatus, target), { state: "locked" });
   await assert.rejects(restarted(rpc.startAssignment, request));
   assert.equal(count, 2);
 });
@@ -699,14 +716,14 @@ test("different tasks share a durable checkout claim across aliases and plugin i
     };
   }
   await assert.rejects(instance(5, main, other).start());
-  assert.equal(await instance(6, path.join(root, "missing")).check(), "unknown");
+  assert.deepEqual(await instance(6, path.join(root, "missing")).check(), { state: "unknown" });
   const results = await Promise.allSettled([
     instance(1, main).start(), instance(2, alias).start(), instance(3, other).start(),
   ]);
   assert.equal(results.filter(r => r.value?.state === "unconfirmed").length, 2);
   assert.equal(starts.length, 2);
   assert.ok(starts.includes(3));
-  assert.equal(await instance(4, nested).check(), "reserved");
+  assert.deepEqual(await instance(4, nested).check(), { state: "reserved" });
   await assert.rejects(instance(4, nested).start());
   assert.equal(starts.length, 2);
 });

@@ -7,7 +7,7 @@ import {
   type PluginScreenProps,
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
-import { checkoutStatus, startAssignment, boardShow, type BoardTask } from "../shared/board";
+import { checkoutStatus, startAssignment, boardShow, type BoardTask, type CheckoutStatus } from "../shared/board";
 import { assignment, availableProviders, roles, type Role } from "../shared/flow";
 
 type Props = Pick<PluginScreenProps, "host" | "theme"> & {
@@ -70,13 +70,14 @@ function Picker({
   const [role, setRole] = useState<Role>("builder");
   const [model, selectModel] = useState("");
   const [preview, setPreview] = useState<ReturnType<typeof assignment>>();
-  const [checkout, setCheckout] = useState<"available" | "reserved" | "unknown" | "checking">("checking");
+  const [checkout, setCheckout] = useState<CheckoutStatus>();
+  const owner = checkout?.owner;
   useEffect(() => {
     if (!preview) return;
     let current = true;
     void inspect({ projectId, workspaceId: space.id, directory: cwd })
       .then(result => { if (current) setCheckout(result); })
-      .catch(() => { if (current) setCheckout("unknown"); });
+      .catch(() => { if (current) setCheckout({ state: "unknown" }); });
     return () => { current = false; };
   }, [preview, projectId, space.id, cwd]);
   const [message, setMessage] = useState("");
@@ -126,7 +127,7 @@ function Picker({
   }, [paseo, cwd, revision]);
 
   async function start() {
-    if (!preview || checkout !== "available" || !active.current || locked.current) return;
+    if (!preview || checkout?.state !== "available" || !active.current || locked.current) return;
     locked.current = true;
     setBusy(true);
     setMessage("Checking task…");
@@ -299,7 +300,7 @@ function Picker({
         !preview &&
         button("Preview assignment", () => {
           setMessage("");
-          setCheckout("checking");
+          setCheckout(undefined);
           setPreview(assignment(task, provider, model, role));
         })}
       {preview && (
@@ -320,12 +321,25 @@ function Picker({
               In progress. Provider charges may apply.
             </Text>
             {button("Cancel", () => setPreview(undefined))}
-            {checkout === "available" ? button("Start assignment", start, true) : (
+            {checkout?.state === "available" ? (
+              <>
+                <Text style={ink}>
+                  No Team Kit reservation. Check for other writers in Paseo before starting.
+                </Text>
+                {button("Start assignment", start, true)}
+              </>
+            ) : (
               <Text accessibilityLiveRegion="polite" style={ink}>
-                {checkout === "checking" ? "Checking checkout…" :
-                  checkout === "reserved" ?
+                {!checkout ? "Checking checkout…" :
+                  checkout.state === "locked" ?
+                    "Reservation in progress or interrupted. Cancel and preview again. If it persists, ask the host operator to check." :
+                  checkout.state === "reserved" ?
                     "Checkout reserved. Check the original session in Paseo or choose a separate worktree." :
                     "Cannot verify checkout ownership. Check the workspace and preview again."}
+                {owner && ("\n" + owner.key + " · " + owner.role + " · session " + owner.session + "\n" +
+                  (owner.reason === "delivery" ? "Delivery unconfirmed. Verify the original thread before linking it." :
+                   owner.reason === "background" ? "Background work has not been confirmed stopped." :
+                   "The session is still open. Moving the task does not stop it."))}
               </Text>
             )}
           </View>

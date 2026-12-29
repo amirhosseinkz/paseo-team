@@ -2,7 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { assignment } from "../shared/flow";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, open, unlink, rmdir, realpath, stat, lstat } from "node:fs/promises";
+import { mkdir, readFile, open, unlink, rmdir, rename, realpath, stat, lstat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, isAbsolute, resolve as absolute } from "node:path";
 import { promisify } from "node:util";
@@ -13,6 +13,7 @@ import type {
 import { z } from "zod";
 import {
   checkoutStatus,
+  type CheckoutStatus,
   startAssignment,
   sessionMetrics,
   capacity,
@@ -247,35 +248,54 @@ export function registerBoard(
     return { space, path, owner };
   }
 
-  async function available(paseo: Host, owner: string) {
+  async function reservation(
+    paseo: Host, owner: string, q: Target,
+  ): Promise<CheckoutStatus> {
     let raw: string;
     try {
       raw = await readFile(owner, "utf8");
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return true;
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return { state: "available" };
       throw e;
     }
     const prior = z.object({
       threadId: z.string().uuid(),
       workspaceId: z.string().min(1),
+      projectId: z.string().min(1),
       taskId: z.string().min(1),
+      key: checkoutStatus.output.shape.owner.unwrap().shape.key,
+      role: startAssignment.input.shape.role,
     }).parse(JSON.parse(raw));
-    if (await pending(prior.taskId)) return false;
+    const reserved = (reason: "delivery" | "background" | "session"): CheckoutStatus => {
+      if (prior.projectId !== q.projectId || prior.workspaceId !== q.workspaceId)
+        return { state: "reserved" };
+      return {
+        state: "reserved",
+        owner: {
+          key: prior.key, role: prior.role,
+          session: prior.threadId.slice(0, 8), reason,
+        },
+      };
+    };
+    if (await pending(prior.taskId)) return reserved("delivery");
     const agent = paseo.agents.ref(prior.threadId);
     await agent.refresh();
     const a = agent.current();
-    return !!a && a.id === prior.threadId && a.workspaceId === prior.workspaceId &&
-      a.status === "closed" && a.backgroundWork?.count === 0;
+    if (!a || a.id !== prior.threadId || a.workspaceId !== prior.workspaceId)
+      return { state: "unknown" };
+    if (a.status !== "closed") return reserved("session");
+    if (a.backgroundWork?.count !== 0) return reserved("background");
+    return { state: "available" };
   }
 
-  server.handle(checkoutStatus, async (input, { paseo }) => {
+  server.handle(checkoutStatus, async (input, { paseo }): Promise<CheckoutStatus> => {
     try {
       const q = checkoutStatus.input.parse(input);
       const { owner } = await checkout(paseo, q);
-      if (existsSync(owner + ".lock")) return "reserved" as const;
-      return await available(paseo, owner) ? "available" as const : "reserved" as const;
+      if (existsSync(owner + ".lock")) return { state: "locked" };
+      return await reservation(paseo, owner, q);
     } catch {
-      return "unknown" as const;
+      return { state: "unknown" };
     }
   });
 
@@ -375,7 +395,7 @@ export function registerBoard(
         await mkdir(guard, { mode: 0o700 });
         let space;
         try {
-          if (!(await available(paseo, owner))) throw Error();
+          if ((await reservation(paseo, owner, q)).state !== "available") throw Error();
           const board = await resolve(q.projectId, true);
           if (board.id !== project.id) throw Error();
           const latest = await lookup(board, t.key);
@@ -394,7 +414,8 @@ export function registerBoard(
           } finally {
             await fd.close();
           }
-          const claim = await open(owner, "w", 0o600);
+          const temporary = join(guard, "claim");
+          const claim = await open(temporary, "wx", 0o600);
           try {
             await claim.writeFile(JSON.stringify({
               threadId, workspaceId: q.workspaceId, projectId: q.projectId,
@@ -404,6 +425,9 @@ export function registerBoard(
           } finally {
             await claim.close();
           }
+          // Publish a complete claim in one operation. An interrupted write
+          // leaves a nonempty guard and blocks reuse until operator review.
+          await rename(temporary, owner);
         } finally {
           await rmdir(guard);
         }

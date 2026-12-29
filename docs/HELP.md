@@ -23,3 +23,5 @@ A board move, idle session or missing reply keeps the reservation. If a launch w
 Use **Getting started** on the project chooser to reopen the guide. Search for the project and choose the workspace where the agent should run. If **Connect Tasks** appears, link one board in Tasks and press **Refresh**. Resolve multiple links before continuing. On a read-only board, check that automatic starts are off.
 
 Choose a ready task or explicitly save a new one. Select the role, provider and model, then choose **Preview assignment**. Review the directory, provider and prompt. Cancel to leave without starting. **Start assignment** requests a session and may incur provider charges. Inspect the work and handle permission requests in the original Paseo thread.
+
+For a reservation in this project and workspace, the preview shows the task key, assigned role, short session ID and reason. Compare the ID with the original thread in Paseo. A different workspace sees only the reservation. An interrupted or unreadable reservation blocks Start. Keep unresolved deliveries on hold and ask the host operator to check the original session, board links and background work.
