@@ -61,6 +61,7 @@ const hero = {
   gap: 14,
 } as const;
 function Button({
+  controlRef,
   label,
   action,
   expanded,
@@ -68,6 +69,7 @@ function Button({
   disabled = false,
   primary = false,
 }: {
+  controlRef?: React.Ref<View>;
   label: string;
   action: () => void;
   expanded?: boolean;
@@ -78,6 +80,7 @@ function Button({
   const [focused, setFocused] = useState(false);
   return (
     <Pressable
+      ref={controlRef}
       accessibilityRole="button"
       aria-pressed={selected}
       accessibilityState={{ disabled, expanded }}

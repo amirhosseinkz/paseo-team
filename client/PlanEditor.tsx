@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { playbooks } from "../shared/flow";
@@ -9,6 +9,7 @@ type Props = {
   save: (plan: Plan) => void;
   theme: PluginScreenProps["theme"];
   Button: React.ComponentType<{
+    controlRef?: React.Ref<View>;
     label: string;
     action: () => void;
     selected?: boolean;
@@ -31,6 +32,15 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
   const [attempted, check] = useState(false);
   const [focus, mark] = useState("");
   const step = plan.steps.find(s => s.id === active) ?? plan.steps[0];
+  const inputs = useRef(new Map<string, TextInput>());
+  const edit = useRef<View>(null);
+  const [destination, moveFocus] = useState("");
+  useLayoutEffect(() => {
+    if (!destination) return;
+    const target = destination === "Edit plan" ? edit.current : inputs.current.get(destination);
+    target?.focus();
+    moveFocus("");
+  }, [destination]);
   const review = reviewPlan(plan);
   if (!step) return <Button label="Add first step" action={() =>
     save(revise(plan, { steps: [newStep(plan.next)], next: plan.next + 1 }))} />;
@@ -44,6 +54,10 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
       <View key={label} style={{ gap: 4 }}>
         <Text style={{ color: c.foreground, fontWeight: "600" }}>{label}</Text>
         <TextInput
+          ref={node => {
+            if (node) inputs.current.set(label, node);
+            else inputs.current.delete(label);
+          }}
           accessibilityLabel={label}
           value={value}
           onChangeText={change}
@@ -75,7 +89,7 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
             <>
               <View style={{ ...row, justifyContent: "space-between" }}>
                 <Text selectable style={{ ...heading, fontSize: 21, lineHeight: 27, flexShrink: 1 }}>{plan.goal}</Text>
-                <Button label="Edit plan" action={() => { check(false); save(revise(plan, {})); }} />
+                <Button controlRef={edit} label="Edit plan" action={() => { moveFocus("Plan goal"); check(false); save(revise(plan, {})); }} />
               </View>
               <Text style={{ color: c.foregroundMuted, fontWeight: "700" }}>Dependency order</Text>
               {review.errors.map(issue => (
@@ -131,6 +145,7 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
                 ))}
                 {plan.steps.length < 50 && (
                   <Button label="Add step" action={() => {
+                    moveFocus("Task title");
                     choose(plan.next);
                     save(revise(plan, { next: plan.next + 1, steps: [...plan.steps, newStep(plan.next)] }));
                   }} />
@@ -175,13 +190,14 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
                       <Text style={ink}>To remove step {step.id}, clear its prerequisite on the dependent steps first.</Text>
                       <View style={row}>
                         {plan.steps.filter(s => s.after.includes(step.id)).map(s => (
-                          <Button key={s.id} label={"Go to step " + s.id} action={() => choose(s.id)} />
+                          <Button key={s.id} label={"Go to step " + s.id} action={() => { choose(s.id); moveFocus("Task title"); }} />
                         ))}
                       </View>
                     </View>
                   ) : (
                     <Button label={"Remove step " + step.id} action={() => {
                       const steps = plan.steps.filter(s => s !== step);
+                      moveFocus("Task title");
                       choose(steps[0].id);
                       save(revise(plan, { steps }));
                     }} />
@@ -193,7 +209,21 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
               )}
               <Button primary label="Confirm plan" action={() => {
                 check(true);
-                if (!review.errors.length) save(confirmPlan(plan));
+                if (!review.errors.length) {
+                  moveFocus("Edit plan");
+                  save(confirmPlan(plan));
+                  return;
+                }
+                if (!plan.goal.trim()) return moveFocus("Plan goal");
+                for (const item of plan.steps) {
+                  const missing = fields.find(([key]) =>
+                    (key === "title" || key === "owner" || key === "acceptance") && !item[key].trim());
+                  if (missing) {
+                    choose(item.id);
+                    moveFocus(missing[1]);
+                    break;
+                  }
+                }
               }} />
             </>
           )}

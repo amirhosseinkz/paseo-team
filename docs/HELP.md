@@ -30,7 +30,9 @@ For a reservation in this project and workspace, the preview shows the task key,
 
 Open **Plan work** in a workspace. Enter the goal and give each step a title, an owner and an acceptance check. Add a reviewer, skills, proposed role, workspace, provider and model when known. Select **After step** for each prerequisite. Step numbers stay fixed when the order changes.
 
-**Confirm plan** shows the work in dependency order. Each step groups missing details under **Unknown**. If another step depends on one you want to remove, choose **Go to step** and deselect the prerequisite there. Repeat for each dependent step, then return to remove the original step. **Edit plan** invalidates confirmation until you confirm a new revision. Planning creates no board records or sessions.
+When a required field is blank, **Confirm plan** opens the first incomplete step and focuses the missing field. A blank plan goal gets focus first.
+
+**Confirm plan** shows the work in dependency order. Each step groups missing details under **Unknown**. If another step depends on one you want to remove, choose **Go to step** and deselect the prerequisite there. Repeat for each dependent step, then return to remove the original step. After confirmation, keyboard focus moves to **Edit plan**. Choosing it returns focus to the goal and invalidates confirmation until you confirm a new revision. Planning creates no board records or sessions.
 
 Use **Hide plan** to return to the dashboard. Each workspace keeps its own draft while this Team Kit screen is open. Closing or reloading the screen clears these local plans. Keep secrets and private evidence out of the editor.
 

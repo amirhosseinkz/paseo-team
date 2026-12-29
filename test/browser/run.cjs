@@ -64,17 +64,26 @@ async function audit(page, screen) {
 async function checkPlan(page, width) {
   const button = name => page.getByRole("button", { name, exact: true }).first();
   const fill = (name, value) => page.getByLabel(name, { exact: true }).fill(value);
+  const expectFocus = async locator => {
+    assert.ok(await locator.evaluate(node => node === document.activeElement), "Expected keyboard focus on " + locator);
+  };
   const changes = () => page.evaluate(() => [window.started, window.writes]);
   const before = await changes();
   await button("Plan work").press("Enter");
   await button("Confirm plan").click();
   await page.getByText(/Step 1 needs an owner/).waitFor();
+  await expectFocus(page.getByLabel("Plan goal"));
+  await audit(page, "incomplete plan " + width);
   await fill("Plan goal", "Ready the demo");
   await fill("Task title", "Prepare the fixture");
   await fill("Owner", "Builder");
   await fill("Acceptance check", "Fixture loads");
   await fill("Board task key", "DEMO-3");
-  await button("Add step").click();
+  await button("Add step").press("Enter");
+  await expectFocus(page.getByLabel("Task title"));
+  await button("Step 1").press("Enter");
+  await button("Confirm plan").press("Enter");
+  await expectFocus(page.getByLabel("Task title"));
   await fill("Task title", "Review the fixture");
   await fill("Owner", "Reviewer");
   await fill("Acceptance check", "All checks pass");
@@ -92,7 +101,8 @@ async function checkPlan(page, width) {
   await button("Confirm plan").click();
   await page.getByText(/Dependency cycle/).waitFor();
   await button("After step 2").click();
-  await button("Go to step 2").click();
+  await button("Go to step 2").press("Enter");
+  await expectFocus(page.getByLabel("Task title"));
   assert.equal(await page.getByLabel("Task title", { exact: true }).inputValue(), "Review the fixture");
   await button("Confirm plan").click();
   await page.getByText("Confirmed revision 1").waitFor();
@@ -101,8 +111,14 @@ async function checkPlan(page, width) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   await preview(page, width, "plan", page.getByText("Dependency order", { exact: true }));
   await audit(page, "plan " + width);
-  await button("Edit plan").press("Enter");
+  await expectFocus(button("Edit plan"));
+  await page.keyboard.press("Enter");
+  await expectFocus(page.getByLabel("Plan goal"));
   await page.getByText("Unconfirmed changes").waitFor();
+  await button("Add step").press("Enter");
+  await button("Remove step 3").press("Enter");
+  await expectFocus(page.getByLabel("Task title"));
+  assert.equal(await page.getByLabel("Task title").inputValue(), "Prepare the fixture");
   await fill("Plan goal", "Revised demo");
   await button("Confirm plan").click();
   await page.getByText("Confirmed revision 2").waitFor();
