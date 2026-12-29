@@ -1,4 +1,6 @@
 # Team Kit for Paseo
+[Approved internal plan](docs/INTERNAL-PLAN.md) · [Lead checkpoint](docs/CHECKPOINT.md)
+
 
 Choose a workspace, see what needs review, and send one task to a provider configured on your host. Open a session to follow up without losing the original thread.
 
