@@ -100,8 +100,56 @@ function Button({
   );
 }
 
+// Keep dismissal local to this plugin session, including screen remounts.
+let welcomeDismissed = false;
+
+function FirstRunNotice({
+  theme,
+  onSkip,
+}: {
+  theme: PluginScreenProps["theme"];
+  onSkip: () => void;
+}) {
+  const c = theme.colors;
+  const [focus, set] = useState(false);
+  return (
+    <View style={{ gap: 8, padding: 16 }}>
+      <Text style={{ color: c.foreground, fontSize: 15, lineHeight: 21 }}>
+        Choose a workspace, then select a task to preview an assignment. A session opens only when you choose Start assignment.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Skip first run"
+        onFocus={() => set(true)}
+        onBlur={() => set(false)}
+        onPress={onSkip}
+        style={({ pressed }) => ({
+          alignSelf: "flex-start",
+          minHeight: 44,
+          justifyContent: "center",
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          borderRadius: 10,
+          borderWidth: 2,
+          borderColor: focus ? c.foreground : "transparent",
+          backgroundColor: pressed ? c.surface2 : c.surface1,
+        })}
+      >
+        <Text style={{ color: c.foreground, fontWeight: "700", fontSize: 14 }}>
+          Skip
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function Team(props: PluginScreenProps) {
   const { host, theme } = props;
+  const [firstRun, setFirstRun] = useState(!welcomeDismissed);
+  function dismissWelcome() {
+    welcomeDismissed = true;
+    setFirstRun(false);
+  }
   const [selection, select] = useState<{
     host: string;
     id: string;
@@ -124,7 +172,10 @@ export function Team(props: PluginScreenProps) {
   });
   const current = spaces.find((w) => w.id === id && w.hostId === host.id);
   const enter = (id: string, expectedProject?: string) =>
-    select({ host: host.id, id, requested, expectedProject });
+    {
+      if (id) dismissWelcome();
+      select({ host: host.id, id, requested, expectedProject });
+    };
   if (current)
     return (
       <Bound
@@ -136,7 +187,19 @@ export function Team(props: PluginScreenProps) {
         change={() => enter("")}
       />
     );
-  return <Projects key={host.id} {...{ host, theme, enter }} missing={!!id} />;
+  return (
+    <>
+      {firstRun && (
+        <FirstRunNotice theme={theme} onSkip={dismissWelcome} />
+      )}
+      <Projects
+        key={host.id}
+        {...{ host, theme, enter }}
+        navigation={props.navigation}
+        missing={!!id}
+      />
+    </>
+  );
 }
 type BoundProps = PluginScreenProps & {
   space: WorkspaceRef;
@@ -158,6 +221,7 @@ function Bound(props: BoundProps) {
         host={props.host}
         theme={props.theme}
         enter={props.enter}
+        navigation={props.navigation}
         missing
       />
     );

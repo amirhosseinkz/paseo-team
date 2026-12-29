@@ -314,6 +314,347 @@ async function checkRestricted(browser, width) {
   await page.close();
 }
 
+async function checkInbox(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 840 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(3500);
+  await page.clock.install();
+  await page.setContent(
+    '<style>body{margin:0}#root{display:flex;flex-direction:column;height:100vh}</style><div id="root"></div>',
+  );
+  await page.evaluate(() => {
+    window.inboxCase = true;
+  });
+  await page.addScriptTag({ content: script });
+  const inbox = page.getByLabel("Attention", { exact: true });
+  const counts = inbox.getByText("2 permissions · 1 error", { exact: true });
+  const permission = inbox.getByRole("button", {
+    name: /^Open thread Confirm changes, Permission/,
+  });
+  const failed = inbox.getByRole("button", {
+    name: /^Open thread Check deployment, Error/,
+  });
+  const search = page.getByLabel("Search projects");
+  await counts.waitFor();
+  await permission.waitFor();
+  await failed.waitFor();
+  assert.equal(
+    await inbox.getByRole("button", { name: /^Open thread/ }).count(),
+    3,
+  );
+  assert.equal(await page.getByText("0 running", { exact: true }).count(), 1);
+  assert.doesNotMatch(await inbox.innerText(), /Excluded/);
+  // Project groups replace the old Permissions / Errors sections.
+  const studioHeading = inbox.getByRole("heading", {
+    name: "Studio (project)",
+    exact: true,
+  });
+  const studioOther = inbox.getByRole("heading", {
+    name: "Studio (studio-b)",
+    exact: true,
+  });
+  const personalHeading = inbox.getByRole("heading", { name: "Personal", exact: true });
+  await studioHeading.waitFor();
+  await studioOther.waitFor();
+  await personalHeading.waitFor();
+  const showPermissions = inbox.getByRole("button", {
+    name: "Show permissions",
+    exact: true,
+  });
+  await showPermissions.focus();
+  await page.keyboard.press("Enter");
+  await personalHeading.waitFor({ state: "hidden" });
+  await counts.waitFor();
+  const showingPermissions = inbox.getByText("Showing permissions", { exact: true });
+  await showingPermissions.waitFor();
+  assert.equal(await inbox.getByText("Showing all", { exact: true }).count(), 0);
+  assert.equal(await showingPermissions.getAttribute("aria-live"), "polite");
+  const showAll = inbox.getByRole("button", { name: "Show all", exact: true });
+  await showAll.focus();
+  await page.keyboard.press("Enter");
+  await personalHeading.waitFor();
+  await inbox.getByText("Showing all", { exact: true }).waitFor();
+  assert.equal(await inbox.getByText("Showing permissions", { exact: true }).count(), 0);
+  const showErrors = inbox.getByRole("button", {
+    name: "Show errors",
+    exact: true,
+  });
+  await showAll.focus();
+  await page.waitForFunction(() => {
+    const width = (label) => {
+      const el = document.querySelector(`[aria-label="${label}"]`);
+      return el ? getComputedStyle(el).borderTopWidth : "";
+    };
+    return width("Show all") !== width("Show errors");
+  });
+  const focusedWidth = await showAll.evaluate(
+    (el) => getComputedStyle(el).borderTopWidth,
+  );
+  const idleWidth = await showErrors.evaluate(
+    (el) => getComputedStyle(el).borderTopWidth,
+  );
+  assert.notEqual(focusedWidth, idleWidth);
+  await showErrors.focus();
+  await page.waitForFunction((idle) => {
+    const el = document.querySelector('[aria-label="Show all"]');
+    return !!el && getComputedStyle(el).borderTopWidth === idle;
+  }, idleWidth);
+  assert.equal(
+    await showAll.evaluate((el) => getComputedStyle(el).borderTopWidth),
+    idleWidth,
+  );
+  await page.keyboard.press("Space");
+  await inbox.getByText("Showing errors", { exact: true }).waitFor();
+  await studioHeading.waitFor({ state: "hidden" });
+  await studioOther.waitFor({ state: "hidden" });
+  await personalHeading.waitFor();
+  await counts.waitFor();
+  await showAll.focus();
+  await page.keyboard.press("Space");
+  await inbox.getByText("Showing all", { exact: true }).waitFor();
+  await studioHeading.waitFor();
+  await studioOther.waitFor();
+  await personalHeading.waitFor();
+  const headings = await inbox.getByRole("heading").allInnerTexts();
+  const projectAt = headings.indexOf("Studio (project)");
+  const otherAt = headings.indexOf("Studio (studio-b)");
+  const personalAt = headings.indexOf("Personal");
+  assert.ok(projectAt !== -1 && projectAt < otherAt && otherAt < personalAt);
+  const studioButton = inbox.getByRole("button", {
+    name: "Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace.",
+    exact: true,
+  });
+  await studioButton.waitFor();
+  const personalButton = inbox.getByRole("button", {
+    name: "Open workspace Personal / Main, 0 permissions, 1 error. Opens the workspace.",
+    exact: true,
+  });
+  await studioButton.focus();
+  await page.waitForFunction(() => {
+    const color = (label) => {
+      const el = document.querySelector(`[aria-label="${label}"]`);
+      return el ? getComputedStyle(el).borderTopColor : "";
+    };
+    return (
+      color(
+        "Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace.",
+      ) !==
+      color(
+        "Open workspace Personal / Main, 0 permissions, 1 error. Opens the workspace.",
+      )
+    );
+  });
+  const focusedColor = await studioButton.evaluate(
+    (el) => getComputedStyle(el).borderTopColor,
+  );
+  const idleColor = await personalButton.evaluate(
+    (el) => getComputedStyle(el).borderTopColor,
+  );
+  assert.notEqual(focusedColor, idleColor);
+  await personalButton.focus();
+  await page.waitForFunction((idle) => {
+    const el = document.querySelector(
+      '[aria-label="Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace."]',
+    );
+    return !!el && getComputedStyle(el).borderTopColor === idle;
+  }, idleColor);
+  assert.equal(
+    await studioButton.evaluate((el) => getComputedStyle(el).borderTopColor),
+    idleColor,
+  );
+  const openedBefore = await page.evaluate(() => window.opened.length);
+  await permission.focus();
+  let permissionColor = await permission.evaluate(
+    (el) => getComputedStyle(el).borderTopColor,
+  );
+  let failedColor = await failed.evaluate(
+    (el) => getComputedStyle(el).borderTopColor,
+  );
+  for (let i = 0; permissionColor === failedColor && i < 40; i++) {
+    await page.waitForTimeout(50);
+    permissionColor = await permission.evaluate(
+      (el) => getComputedStyle(el).borderTopColor,
+    );
+    failedColor = await failed.evaluate(
+      (el) => getComputedStyle(el).borderTopColor,
+    );
+  }
+  assert.notEqual(permissionColor, failedColor);
+  await failed.focus();
+  let restored = await permission.evaluate(
+    (el) => getComputedStyle(el).borderTopColor,
+  );
+  for (let i = 0; restored !== failedColor && i < 40; i++) {
+    await page.waitForTimeout(50);
+    restored = await permission.evaluate(
+      (el) => getComputedStyle(el).borderTopColor,
+    );
+  }
+  assert.equal(restored, failedColor);
+  assert.equal(await page.evaluate(() => window.opened.length), openedBefore);
+  assert.equal(await page.evaluate(() => window.started), 0);
+  const studioName = await studioButton.getAttribute("aria-label");
+  assert.ok(!studioName.includes("Agent ID"));
+  assert.ok(!studioName.includes("Confirm changes"));
+  assert.equal(
+    await studioButton.getByRole("button", { name: /^Open thread/ }).count(),
+    0,
+  );
+  const studioThread = await permission.elementHandle();
+  const insideStudio = await studioButton.evaluate(
+    (button, thread) => button.contains(thread),
+    studioThread,
+  );
+  assert.equal(insideStudio, false);
+  // Thread link exposes host, provider, role, agent id, task and reason.
+  const permissionText = await permission.innerText();
+  assert.match(permissionText, /Confirm changes/);
+  assert.match(permissionText, /Permission · DEMO-3 · /);
+  assert.match(permissionText, /Host: Local · Agent: Kimi · Session · Agent ID: 2/);
+  assert.ok(!permissionText.includes("Worker"));
+  const note = "Leave this permission for Paseo.";
+  await inbox.getByText(note, { exact: true }).waitFor();
+  assert.equal(await inbox.getByText(note, { exact: true }).count(), 1);
+  assert.equal((await permission.innerText()).includes(note), true);
+  assert.equal((await failed.innerText()).includes(note), false);
+  assert.deepEqual(
+    await page.evaluate(() => [window.started, window.writes]),
+    [0, []],
+  );
+  const failedText = await failed.innerText();
+  assert.match(failedText, /Check deployment/);
+  assert.match(failedText, /Error · Task unlinked · /);
+  assert.match(failedText, /Host: Local · Agent: DeepSeek · Session · Agent ID: 3/);
+  const second = inbox.getByRole("button", {
+    name: /^Open thread Grok session, Permission/,
+  });
+  await second.waitFor();
+  assert.doesNotMatch(await inbox.innerText(), /\/tmp\/secret-note/);
+  const secondText = await second.innerText();
+  assert.match(secondText, /Permission · DEMO-5 · /);
+  assert.match(secondText, /Host: Local · Agent: Grok · Session · Agent ID: 4/);
+  await inbox.getByRole("button", { name: "Show permissions", exact: true }).click();
+  await inbox.getByText("Showing permissions", { exact: true }).waitFor();
+  await personalHeading.waitFor({ state: "hidden" });
+  await failed.waitFor({ state: "detached" });
+  await studioHeading.waitFor();
+  await counts.waitFor();
+  await inbox.getByRole("button", { name: "Show errors", exact: true }).click();
+  await inbox.getByText("Showing errors", { exact: true }).waitFor();
+  await studioHeading.waitFor({ state: "hidden" });
+  await studioOther.waitFor({ state: "hidden" });
+  await personalHeading.waitFor();
+  await second.waitFor({ state: "detached" });
+  await counts.waitFor();
+  await inbox
+    .getByText("Open the original thread in Paseo to decide. Team Kit does not resolve it.")
+    .waitFor();
+  await inbox.getByRole("button", { name: "Show all", exact: true }).click();
+  await inbox.getByText("Showing all", { exact: true }).waitFor();
+  await studioHeading.waitFor();
+  await studioOther.waitFor();
+  await personalHeading.waitFor();
+  const inboxButtons = await inbox.getByRole("button").allInnerTexts();
+  for (const forbidden of ["Resolve", "Retry", "Start", "Dismiss"])
+    assert.ok(!inboxButtons.some((text) => new RegExp("^" + forbidden + "(\\b|$)").test(text)));
+  await preview(page, width, "inbox", counts);
+  await search.fill("no matching workspace");
+  await counts.waitFor();
+  for (const name of [
+    "Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace.",
+    "Open workspace Personal / Main, 0 permissions, 1 error. Opens the workspace.",
+  ])
+    await inbox
+      .getByRole("button", {
+        name,
+        exact: true,
+      })
+      .waitFor();
+  await studioHeading.waitFor();
+  await personalHeading.waitFor();
+  await permission.waitFor();
+  await failed.waitFor();
+  await permission.click();
+  await failed.click();
+  assert.deepEqual(await page.evaluate(() => window.opened), [
+    { serverId: "h", agentId: "2" },
+    { serverId: "h", agentId: "3" },
+  ]);
+  // The same ref must not open a different agent's snapshot.
+  await page.evaluate(() => window.updateSession({ id: "wrong" }));
+  await permission.waitFor({ state: "detached" });
+  await page.evaluate(() => window.updateSession({ id: "2", hostId: "wrong" }));
+  await permission.waitFor({ state: "hidden" });
+  await inbox.getByText("1 permission · 1 error", { exact: true }).waitFor();
+  await page.evaluate(() =>
+    window.updateSession({
+      hostId: "h",
+      status: "idle",
+      attentionReason: null,
+    }),
+  );
+  await permission.waitFor({ state: "hidden" });
+  await page.evaluate(() =>
+    window.updateSession({ attentionReason: "permission" }),
+  );
+  await counts.waitFor();
+  // The old workspace ref stays in the list while the snapshot changes project.
+  await search.fill("");
+  await page.evaluate(() => {
+    window.savedRefs = window.refs;
+    window.refs = window.refs.filter((a) => a.id !== "3");
+  });
+  await search.fill("main");
+  await failed.waitFor({ state: "detached" });
+  await inbox.getByText("2 permissions · 0 errors", { exact: true }).waitFor();
+  await page.evaluate(() => {
+    window.refs = window.savedRefs;
+  });
+  await search.fill("");
+  await counts.waitFor();
+  const oldLink = await failed.elementHandle();
+  await page.evaluate(() => window.moveWorkspace("c"));
+  await failed.waitFor({ state: "detached" });
+  assert.equal(await oldLink.evaluate((el) => el.isConnected), false);
+  await oldLink.evaluate((el) => el.click());
+  assert.equal(await page.evaluate(() => window.opened.length), 2);
+  await inbox
+    .getByRole("button", {
+      name: "Open workspace Personal / Main, 0 permissions, 1 error. Opens the workspace.",
+    })
+    .waitFor({ state: "detached" });
+  await inbox.getByText("2 permissions · 0 errors", { exact: true }).waitFor();
+  await page.evaluate(() => window.toggle(false));
+  await inbox.waitFor({ state: "hidden" });
+  await page.evaluate(() => {
+    window.moveWorkspace(null);
+    window.toggle(true);
+  });
+  await counts.waitFor();
+  await page.evaluate(() => window.updateSession({ status: "running" }));
+  await page.getByText("1 running", { exact: true }).waitFor();
+  const before = await page.evaluate(() => window.liveSnapshot);
+  // No host updates. The older error expires first, then the permission.
+  await page.clock.fastForward(239000);
+  await inbox.getByText("2 permissions · 0 errors", { exact: true }).waitFor();
+  await page.clock.fastForward(62000);
+  await inbox.waitFor({ state: "hidden" });
+  await page.getByText("0 running", { exact: true }).waitFor();
+  await page.getByText("0 need attention", { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.liveSnapshot), before);
+  assert.deepEqual(
+    await page.evaluate(() => [
+      window.started,
+      window.writes,
+      window.opened.length,
+    ]),
+    [0, [], 2],
+  );
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function checkLiveCounts(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 840 } });
   page.setDefaultTimeout(3500);
@@ -506,7 +847,190 @@ async function checkPicker(browser, width) {
     await single.getByText("Cancel", { exact: true }).click();
     assert.equal(await single.evaluate(() => window.started), 0);
     await single.close();
+    const blocked = await browser.newPage();
+    blocked.setDefaultTimeout(3500);
+    await blocked.setContent('<div id="root"></div>');
+    await blocked.evaluate(() => {
+      window.inboxCase = true;
+      window.noNavigation = true;
+      window.reads = 0;
+    });
+    await blocked.addScriptTag({ content: script });
+    await blocked
+      .getByRole("button", {
+        name: /^Thread unavailable Confirm changes, Permission/,
+      })
+      .waitFor();
+    assert.equal(
+      await blocked.getByRole("button", { name: /^Thread unavailable/ }).count(),
+      3,
+    );
+    assert.equal(
+      await blocked.getByRole("button", { name: /^Open thread/ }).count(),
+      0,
+    );
+    assert.equal(
+      await blocked
+        .getByRole("button", {
+          name: /^Thread unavailable Confirm changes, Permission/,
+        })
+        .isDisabled(),
+      true,
+    );
+    const blockedThread = blocked.getByRole("button", {
+      name: /^Thread unavailable Confirm changes, Permission/,
+    });
+    await blockedThread.focus().catch(() => {});
+    await blocked.keyboard.press("Enter");
+    await blocked.keyboard.press("Space");
+    assert.equal(await blocked.evaluate(() => window.opened.length), 0);
+    assert.equal(await blocked.evaluate(() => window.started), 0);
+    await blocked.close();
+    const threads = await browser.newPage();
+    threads.setDefaultTimeout(3500);
+    await threads.setContent('<div id="root"></div>');
+    await threads.evaluate(() => {
+      window.inboxCase = true;
+      window.reads = 0;
+    });
+    await threads.addScriptTag({ content: script });
+    const confirm = threads.getByRole("button", {
+      name: /^Open thread Confirm changes, Permission/,
+    });
+    await confirm.waitFor();
+    await threads.getByRole("button", { name: "Show all", exact: true }).focus();
+    const activeName = () =>
+      threads.evaluate(
+        () => document.activeElement?.getAttribute("aria-label") ?? "",
+      );
+    await threads.keyboard.press("Tab");
+    assert.equal(await activeName(), "Show permissions");
+    await threads.keyboard.press("Tab");
+    assert.equal(await activeName(), "Show errors");
+    await threads.keyboard.press("Tab");
+    assert.equal(
+      await activeName(),
+      "Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace.",
+    );
+    assert.equal(await threads.evaluate(() => window.opened.length), 0);
+    await confirm.focus();
+    await threads.keyboard.press("Enter");
+    assert.deepEqual(await threads.evaluate(() => window.opened), [
+      { serverId: "h", agentId: "2" },
+    ]);
+    const deployment = threads.getByRole("button", {
+      name: /^Open thread Check deployment, Error/,
+    });
+    await deployment.focus();
+    await threads.keyboard.press("Space");
+    assert.deepEqual(await threads.evaluate(() => window.opened), [
+      { serverId: "h", agentId: "2" },
+      { serverId: "h", agentId: "3" },
+    ]);
+    assert.equal(await threads.evaluate(() => window.started), 0);
+    assert.deepEqual(await threads.evaluate(() => window.writes), []);
+    await threads.close();
+    console.log("thread-keys OK");
+    const byEnter = await browser.newPage();
+    byEnter.setDefaultTimeout(3500);
+    await byEnter.setContent('<div id="root"></div>');
+    await byEnter.evaluate(() => {
+      window.inboxCase = true;
+      window.reads = 0;
+    });
+    await byEnter.addScriptTag({ content: script });
+    const studio = byEnter.getByRole("button", {
+      name: "Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace.",
+      exact: true,
+    });
+    await studio.waitFor();
+    const before = await byEnter.evaluate(() => [
+      window.opened.length,
+      window.started,
+      window.writes,
+    ]);
+    await studio.focus();
+    await byEnter.keyboard.press("Enter");
+    await studio.waitFor({ state: "detached" });
+    await byEnter
+      .getByText("Main · main · Local   ·   DEMO", { exact: true })
+      .waitFor();
+    assert.deepEqual(
+      await byEnter.evaluate(() => [
+        window.opened.length,
+        window.started,
+        window.writes,
+      ]),
+      before,
+    );
+    await byEnter.close();
+    const bySpace = await browser.newPage();
+    bySpace.setDefaultTimeout(3500);
+    await bySpace.setContent('<div id="root"></div>');
+    await bySpace.evaluate(() => {
+      window.inboxCase = true;
+      window.reads = 0;
+    });
+    await bySpace.addScriptTag({ content: script });
+    const personal = bySpace.getByRole("button", {
+      name: "Open workspace Personal / Main, 0 permissions, 1 error. Opens the workspace.",
+      exact: true,
+    });
+    await personal.waitFor();
+    await personal.focus();
+    await bySpace.keyboard.press("Space");
+    await personal.waitFor({ state: "detached" });
+    await bySpace.getByText("Main · Local   ·   DEMO", { exact: true }).waitFor();
+    assert.equal(await bySpace.evaluate(() => window.started), 0);
+    assert.deepEqual(await bySpace.evaluate(() => window.writes), []);
+    await bySpace.close();
+    console.log("workspace-keys OK");
+    const firstRun = await browser.newPage();
+    firstRun.setDefaultTimeout(3500);
+    await firstRun.setContent('<div id="root"></div>');
+    await firstRun.addScriptTag({ content: script });
+    const notice =
+      "Choose a workspace, then select a task to preview an assignment. A session opens only when you choose Start assignment.";
+    await firstRun.getByText(notice, { exact: true }).waitFor();
+    const skip = firstRun.getByRole("button", {
+      name: "Skip first run",
+      exact: true,
+    });
+    const border = () =>
+      skip.evaluate((el) => getComputedStyle(el).borderTopColor);
+    const idle = await border();
+    await skip.focus();
+    let focused = await border();
+    for (let i = 0; focused === idle && i < 40; i++) {
+      await firstRun.waitForTimeout(50);
+      focused = await border();
+    }
+    assert.notEqual(focused, idle);
+    await skip.blur();
+    let restored = await border();
+    for (let i = 0; restored !== idle && i < 40; i++) {
+      await firstRun.waitForTimeout(50);
+      restored = await border();
+    }
+    assert.equal(restored, idle);
+    await firstRun.getByText(notice, { exact: true }).waitFor();
+    assert.equal(await firstRun.evaluate(() => window.started), 0);
+    await skip.press("Enter");
+    await firstRun.getByText(notice, { exact: true }).waitFor({ state: "detached" });
+    assert.equal(
+      await firstRun
+        .getByRole("button", { name: "Skip first run", exact: true })
+        .count(),
+      0,
+    );
+    assert.deepEqual(
+      await firstRun.evaluate(() => [window.started, window.writes]),
+      [0, []],
+    );
+    await firstRun.close();
+    console.log("first-run OK");
     for (const width of [320, 390, 1024, 1180]) {
+      await checkInbox(browser, width);
       await checkRestricted(browser, width);
       await checkLiveCounts(browser, width);
       await checkPicker(browser, width);
@@ -570,6 +1094,22 @@ async function checkPicker(browser, width) {
       await click("Rotate ↻");
       await click("Zoom in");
       await click("Fit room");
+      if (width === 1180) {
+        await click("Animate");
+        await p.getByRole("button", { name: "Pause motion", exact: true }).waitFor();
+        await p.emulateMedia({ reducedMotion: "reduce" });
+        await p.getByRole("button", { name: "Animate", exact: true }).waitFor();
+        await click("Animate");
+        assert.equal(
+          await p.getByRole("button", { name: "Pause motion", exact: true }).count(),
+          0,
+        );
+        assert.equal(
+          await p.getByRole("button", { name: "Animate", exact: true }).count(),
+          1,
+        );
+        await p.emulateMedia({ reducedMotion: "no-preference" });
+      }
       await click("Animate");
       await click("Pause motion");
       await click("Compact view");
@@ -608,7 +1148,11 @@ async function checkPicker(browser, width) {
         await p.getByText("Open original thread").waitFor();
         assert.equal(await p.getByText("Start assignment").count(), 0);
       } else {
-        await click("Start assignment");
+        assert.equal(await p.evaluate(() => window.started), 0);
+        await p
+          .getByRole("button", { name: "Start assignment", exact: true })
+          .focus();
+        await p.keyboard.press(width === 390 ? "Space" : "Enter");
         await p.waitForFunction(
           () =>
             window.started === 1 &&

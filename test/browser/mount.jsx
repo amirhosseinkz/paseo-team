@@ -29,9 +29,72 @@ window.refs = window.pickerCase
   : refs;
 if (window.liveCase) {
   const { kind, key, id, hostId } = refs[2];
+  window.liveId = id;
   window.liveSnapshot = refs[2];
   window.refs = [{ kind, key, id, hostId }];
 }
+if (window.inboxCase) {
+  const failed = { ...refs[3], title: "Check deployment", workspaceId: "c" };
+  const permission = { ...refs[2], title: "Confirm changes", status: "error" };
+  const second = {
+    ...permission,
+    id: "4",
+    key: "4",
+    title: "/tmp/secret-note",
+    workspaceId: "d",
+    status: "idle",
+    labels: { task: "DEMO-5" },
+    provider: "grok",
+  };
+  window.liveId = permission.id;
+  window.liveSnapshot = permission;
+  const excluded = (id, change) => ({
+    ...failed,
+    id,
+    key: id,
+    title: "Excluded " + id,
+    ...change,
+  });
+  window.refs = [
+    failed,
+    permission,
+    second,
+    { ...permission, key: "duplicate" },
+    excluded("foreign", { hostId: "elsewhere" }),
+    excluded("foreign permission", {
+      workspaceId: "w",
+      hostId: "elsewhere",
+      status: "running",
+      attentionReason: "permission",
+    }),
+    {
+      ...permission,
+      hostId: "elsewhere",
+      key: "foreign-collision",
+      title: "Excluded duplicate",
+    },
+    excluded("hidden", { background: true }),
+    excluded("archived", { workspaceId: "archived" }),
+    excluded("unlinked", { workspaceId: "unlinked" }),
+    excluded("missing", { workspaceId: "unknown" }),
+    excluded("closed", { status: "closed", attentionReason: "permission" }),
+    excluded("stale", {
+      status: "running",
+      attentionReason: "permission",
+      lastActivityAt: new Date(Date.now() - 300000).toISOString(),
+    }),
+    excluded("invalid", { lastActivityAt: "invalid" }),
+    excluded("future", {
+      lastActivityAt: new Date(Date.now() + 600000).toISOString(),
+    }),
+  ];
+  window.comments.push({
+    key: "DEMO-3",
+    body: "Leave this permission for Paseo.",
+    createdAt: "2026-04-01T12:00:00.000Z",
+  });
+}
+window.opened = [];
 const colors = new Proxy(
   {
     foreground: "#102336",
@@ -48,6 +111,15 @@ createRoot(document.querySelector("#root")).render(
     host={{ id: "h", label: "Local" }}
     params={window.single ? { workspaceId: "missing" } : {}}
     theme={{ colors }}
-    navigation={{ openAgent: (a) => (window.agent = a.agentId) }}
+    navigation={
+      window.noNavigation
+        ? undefined
+        : {
+            openAgent: (a) => {
+              window.opened.push(a);
+              window.agent = a.agentId;
+            },
+          }
+    }
   />,
 );

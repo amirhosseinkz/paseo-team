@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, Pressable, ScrollView } from "react-native";
 import {
+  useRpc,
   useWorkspace,
   useAgent,
   useAgents,
+  useHosts,
   useWorkspaces,
   type AgentRef,
   type WorkspaceRef,
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
-import { inScope } from "./activity";
+import { boardShow } from "../shared/board";
+import { activity, inScope, sessionTitle } from "./activity";
+import { AttentionInbox } from "./AttentionInbox";
 
 type Scope = Pick<PluginScreenProps, "host" | "theme">;
 const navy = "#11243a",
@@ -28,30 +32,251 @@ export function eligible(
 }
 const filters = ["All", "Running", "Needs attention"] as const;
 type Filter = (typeof filters)[number];
-type Live = { workspaceId: string; running: boolean; attention: boolean };
+type Location = { space: WorkspaceRef; projectId: string; projectName: string };
+type Live = {
+  hostId: string;
+  workspaceId: string;
+  projectId: string;
+  running: boolean;
+  reason: "permission" | "error" | null;
+  expires: number;
+};
+const activityWindow = 5 * 60 * 1000;
+type Publish = (id: string, next: Live | null) => void;
+
 function Subscribe({
   agent,
   host,
+  locations,
   publish,
 }: {
   agent: AgentRef;
   host: string;
-  publish: (id: string, next: Live | null) => void;
+  locations: ReadonlyMap<string, Location>;
+  publish: Publish;
 }) {
   const snap = useAgent(agent);
-  const workspaceId = snap && snap.id === agent.id ? snap.workspaceId : "";
+  const location = snap && locations.get(snap.workspaceId);
+  if (
+    !snap ||
+    !location ||
+    snap.id !== agent.id ||
+    (snap.status !== "running" &&
+      snap.status !== "error" &&
+      snap.attentionReason !== "permission") ||
+    !inScope(snap, host, location.space.id)
+  )
+    return null;
+  return <Signal {...{ host, location, publish, snap }} />;
+}
+
+// Validate the current workspace snapshot as well as its list membership.
+// Expire locally even when the host stops emitting agent updates.
+function Signal({
+  host,
+  location,
+  publish,
+  snap,
+}: {
+  host: string;
+  location: Location;
+  publish: Publish;
+  snap: import("@getpaseo/plugin").PluginAgentSnapshot;
+}) {
+  const workspace = useWorkspace(location.space);
+  const { projectId, space } = location;
+  const item = activity(snap, host, space.id, Date.now());
   const valid =
-    !!snap && snap.id === agent.id && inScope(snap, host, snap.workspaceId);
-  const running = !!snap && valid && snap.status === "running";
-  const attention =
-    !!snap &&
-    valid &&
-    (snap.status === "error" || snap.attentionReason === "permission");
+    !!item &&
+    item.status !== "unknown" &&
+    !!workspace &&
+    eligible(workspace, host) &&
+    workspace.id === space.id &&
+    workspace.projectId === projectId;
+  const running = snap.status === "running";
+  const reason =
+    snap.attentionReason === "permission"
+      ? "permission"
+      : snap.status === "error"
+        ? "error"
+        : null;
+  const expires = Date.parse(snap.lastActivityAt) + activityWindow;
   useEffect(() => {
-    publish(agent.id, valid ? { workspaceId, running, attention } : null);
-  }, [agent.id, attention, publish, running, valid, workspaceId]);
-  useEffect(() => () => publish(agent.id, null), [agent.id, publish]);
+    const left = expires - Date.now();
+    if (
+      !valid ||
+      (!running && !reason) ||
+      !(left > 0 && left <= activityWindow)
+    )
+      return;
+    publish(snap.id, {
+      hostId: host,
+      workspaceId: space.id,
+      projectId,
+      running,
+      reason,
+      expires,
+    });
+    const timer = setTimeout(() => publish(snap.id, null), left);
+    return () => {
+      clearTimeout(timer);
+      publish(snap.id, null);
+    };
+  }, [
+    valid,
+    expires,
+    host,
+    projectId,
+    space.id,
+    snap.id,
+    running,
+    reason,
+    publish,
+  ]);
   return null;
+}
+
+const boardKey = /^[A-Z][A-Z0-9]{0,9}-[1-9]\d{0,8}$/;
+
+function BoardNote({
+  projectId,
+  task,
+  color,
+}: {
+  projectId: string;
+  task: string;
+  color: string;
+}) {
+  const show = useRpc(boardShow);
+  const showRef = useRef(show);
+  showRef.current = show;
+  const [bodies, setBodies] = useState<readonly string[]>([]);
+  useEffect(() => {
+    let active = true;
+    showRef
+      .current({ projectId, key: task })
+      .then((result) => {
+        if (!active) return;
+        setBodies(
+          result.task?.key === task
+            ? result.comments
+                .map((entry) => entry.body.trim())
+                .filter((body) => body.length > 0)
+            : [],
+        );
+      })
+      .catch(() => {
+        if (active) setBodies([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [projectId, task]);
+  if (!bodies.length) return null;
+  return (
+    <>
+      {bodies.map((body, index) => (
+        <Text key={index} style={{ color, fontSize: 13, lineHeight: 18 }}>
+          {body}
+        </Text>
+      ))}
+    </>
+  );
+}
+
+function ThreadLink({
+  host,
+  theme,
+  navigation,
+  agent,
+  location,
+  reason,
+}: Scope & {
+  navigation: PluginScreenProps["navigation"];
+  agent: AgentRef;
+  location: Location;
+  reason: NonNullable<Live["reason"]>;
+}) {
+  const snap = useAgent(agent);
+  const workspace = useWorkspace(location.space);
+  const [focus, set] = useState(false);
+  function current() {
+    if (
+      !snap ||
+      !workspace ||
+      !eligible(workspace, host.id) ||
+      workspace.id !== location.space.id ||
+      workspace.projectId !== location.projectId ||
+      agent.hostId !== host.id ||
+      snap.id !== agent.id ||
+      (reason === "permission"
+        ? snap.attentionReason !== "permission"
+        : snap.status !== "error")
+    )
+      return null;
+    const item = activity(snap, host.id, workspace.id, Date.now());
+    return item && item.status !== "unknown" ? item : null;
+  }
+  const item = current();
+  if (!snap || !item) return null;
+  const title = sessionTitle(snap.title, item.name + " session");
+  const reasonLabel = reason === "permission" ? "Permission" : "Error";
+  const time = new Date(snap.lastActivityAt).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const hostLabel = host.label || "Local host";
+  const summary = [reasonLabel, item.task, time].join(" · ");
+  const detail =
+    `Host: ${hostLabel} · Agent: ${item.name} · ${item.role} · ` +
+    `Agent ID: ${agent.id}`;
+  const label = `${navigation ? "Open thread" : "Thread unavailable"} ${title}, ${summary}, ${detail}`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={!navigation}
+      accessibilityState={{ disabled: !navigation }}
+      accessibilityLabel={label}
+      onFocus={() => set(true)}
+      onBlur={() => set(false)}
+      onPress={() => {
+        if (navigation && current())
+          navigation.openAgent({ serverId: host.id, agentId: agent.id });
+      }}
+      style={({ pressed }) => ({
+        backgroundColor: pressed
+          ? theme.colors.surface2
+          : theme.colors.surface1,
+        borderRadius: 10,
+        borderWidth: 2,
+        borderColor: focus ? theme.colors.foreground : "transparent",
+        padding: 10,
+        gap: 4,
+        minHeight: 44,
+      })}
+    >
+      <Text
+        numberOfLines={2}
+        style={{ color: theme.colors.foreground, fontWeight: "600" }}
+      >
+        {title}
+        {navigation ? " ↗" : " · Thread unavailable"}
+      </Text>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>
+        {summary}
+      </Text>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>
+        {detail}
+      </Text>
+      {boardKey.test(item.task) && (
+        <BoardNote
+          projectId={location.projectId}
+          task={item.task}
+          color={theme.colors.foreground}
+        />
+      )}
+    </Pressable>
+  );
 }
 function Entry({
   host,
@@ -173,6 +398,7 @@ function Entry({
   );
 }
 export function Projects({
+  navigation,
   host,
   theme,
   enter,
@@ -180,6 +406,7 @@ export function Projects({
 }: {
   enter: (id: string, projectId: string) => void;
   missing: boolean;
+  navigation?: PluginScreenProps["navigation"];
 } & Scope) {
   const [q, find] = useState(""),
     [expanded, expand] = useState<string | null>(null),
@@ -194,9 +421,12 @@ export function Projects({
         (!current && !next) ||
         (current &&
           next &&
+          current.hostId === next.hostId &&
           current.workspaceId === next.workspaceId &&
           current.running === next.running &&
-          current.attention === next.attention)
+          current.reason === next.reason &&
+          current.expires === next.expires &&
+          current.projectId === next.projectId)
       )
         return prev;
       const map = new Map(prev);
@@ -222,31 +452,91 @@ export function Projects({
   const visible = new Set(
     groups.flatMap((g) => g.items.map((space) => space.id)),
   );
+  const online = useHosts().some(
+    (h) => h.serverId === host.id && h.status === "online",
+  );
+  // Search narrows picker rows, never the host-wide inbox.
+  const all = useWorkspaces({
+    hosts: [host.id],
+    where: (w) => eligible(w, host.id),
+    groupBy: (w) => ({
+      key: w.projectId!,
+      title: w.projectDisplayName || w.name,
+    }),
+  });
+  const locations = new Map<string, Location>();
+  for (const group of all)
+    for (const space of group.items) {
+      if (space.hostId === host.id && space.id && group.key)
+        locations.set(space.id, {
+          space,
+          projectId: group.key,
+          projectName: group.title || "Project",
+        });
+    }
   const refs = useAgents({
     hosts: [host.id],
     where: (agent) =>
-      visible.has(agent.workspaceId) &&
+      online &&
+      locations.has(agent.workspaceId) &&
       inScope(agent, host.id, agent.workspaceId),
   });
-  const unique = [...new Map(refs.map((agent) => [agent.id, agent])).values()];
+  const unique = new Map(
+    refs
+      .filter((a) => online && a.hostId === host.id && a.id)
+      .map((a) => [a.id, a]),
+  );
   const byWorkspace = new Map<string, { running: number; attention: number }>();
+  const inbox = new Map<
+    string,
+    Location & {
+      permissions: number;
+      errors: number;
+      threads: React.ReactNode[];
+    }
+  >();
   let runningTotal = 0,
     attentionTotal = 0;
-  for (const row of live.values()) {
-    if (!visible.has(row.workspaceId)) continue;
-    const tally = byWorkspace.get(row.workspaceId) ?? {
-      running: 0,
-      attention: 0,
-    };
-    if (row.running) {
-      tally.running += 1;
-      runningTotal += 1;
+  const now = Date.now();
+  for (const [id, signal] of live) {
+    const agent = unique.get(id);
+    const location = locations.get(signal.workspaceId);
+    if (
+      !agent ||
+      !location ||
+      signal.hostId !== host.id ||
+      signal.projectId !== location.projectId ||
+      signal.expires <= now ||
+      signal.expires > now + activityWindow
+    )
+      continue;
+    const { workspaceId, reason } = signal;
+    if (reason) {
+      let item = inbox.get(workspaceId);
+      if (!item) {
+        item = { ...location, permissions: 0, errors: 0, threads: [] };
+        inbox.set(workspaceId, item);
+      }
+      if (reason === "permission") item.permissions++;
+      else item.errors++;
+      item.threads.push(
+        <ThreadLink
+          key={agent.key}
+          {...{ host, theme, navigation, agent, location, reason }}
+        />,
+      );
     }
-    if (row.attention) {
-      tally.attention += 1;
-      attentionTotal += 1;
+    if (!visible.has(workspaceId)) continue;
+    const tally = byWorkspace.get(workspaceId) ?? { running: 0, attention: 0 };
+    if (signal.running) {
+      tally.running++;
+      runningTotal++;
     }
-    byWorkspace.set(row.workspaceId, tally);
+    if (reason) {
+      tally.attention++;
+      attentionTotal++;
+    }
+    byWorkspace.set(workspaceId, tally);
   }
   const shown = groups
     .map((g) => ({
@@ -279,10 +569,11 @@ export function Projects({
           paddingBottom: 60,
         }}
       >
-        {unique.map((agent) => (
+        {Array.from(unique.values(), (agent) => (
           <Subscribe
             key={agent.id}
             agent={agent}
+            locations={locations}
             host={host.id}
             publish={publish}
           />
@@ -351,6 +642,14 @@ export function Projects({
             )}
           </View>
         </View>
+        {online && inbox.size > 0 && (
+          <View style={{ gap: 8 }}>
+            <AttentionInbox
+              {...{ host, theme, enter }}
+              items={Array.from(inbox.values())}
+            />
+          </View>
+        )}
         {missing && (
           <Text accessibilityRole="alert" style={{ color: c.foreground }}>
             The requested workspace is unavailable. Select a workspace to

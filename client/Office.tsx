@@ -513,6 +513,25 @@ export function Office(input: Props) {
     focus: 0,
     motion: false,
   });
+  const preference = useMemo(() => {
+    const host = globalThis as {
+      matchMedia?: (query: string) => {
+        matches: boolean;
+        addEventListener?: (event: "change", listener: () => void) => void;
+        removeEventListener?: (event: "change", listener: () => void) => void;
+      };
+    };
+    return host.matchMedia?.("(prefers-reduced-motion: reduce)");
+  }, []);
+  useEffect(() => {
+    if (!camera.motion || !preference) return;
+    const pause = () => {
+      if (preference.matches) setCamera(c => ({ ...c, motion: false }));
+    };
+    preference.addEventListener?.("change", pause);
+    pause();
+    return () => preference.removeEventListener?.("change", pause);
+  }, [camera.motion, preference]);
   const [map, setMap] = useState(true);
   function control(text: string, onPress: () => void) {
     return (
@@ -589,9 +608,10 @@ export function Office(input: Props) {
                 {control(camera.zoom === 1 ? "Zoom in" : "Fit room", () =>
                   setCamera({ ...camera, zoom: camera.zoom === 1 ? 1.65 : 1 }),
                 )}
-                {control(camera.motion ? "Pause motion" : "Animate", () =>
-                  setCamera({ ...camera, motion: !camera.motion }),
-                )}
+                {control(camera.motion ? "Pause motion" : "Animate", () => {
+                  if (!camera.motion && preference?.matches) return;
+                  setCamera({ ...camera, motion: !camera.motion });
+                })}
               </>
             )}
           </View>

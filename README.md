@@ -6,6 +6,8 @@ Choose a workspace, see what needs review, and send one task to a provider confi
 
 [Mobile preview](media/mobile.png) · [Companion Usage dashboard](https://github.com/amirhosseinkz/paseo-usage)
 
+[Help](docs/HELP.md) · [Progress](docs/PROGRESS.md) · [Vision](docs/VISION.md) · [Audit](docs/AUDIT.md) · [Design](docs/DESIGN.md) · [Roadmap](docs/ROADMAP.md)
+
 ## Install
 
 Use Paseo 0.22 or later on the host and client. This release targets macOS and Linux hosts with Node.js and the Paseo Tasks plugin. The Tasks adapter was tested with Tasks 0.5.1 on macOS. Review plugins before installing them. They run with access to the daemon machine.

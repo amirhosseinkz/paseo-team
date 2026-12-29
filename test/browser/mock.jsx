@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 export const defineRpc = (x) => x;
 export const useHosts = () => {
   const [online, toggle] = useState(true);
@@ -25,10 +25,30 @@ const list = [
     key: "c",
     projectId: "other",
     projectDisplayName: "Personal",
-    name: "Personal",
+    name: window.inboxCase ? "Main" : "Personal",
     branch: "",
   },
 ];
+if (window.inboxCase) {
+  list.push(
+    {
+      ...workspace,
+      id: "archived",
+      key: "archived",
+      archivingAt: new Date().toISOString(),
+    },
+    { ...workspace, id: "unlinked", key: "unlinked", projectId: null },
+    {
+      ...workspace,
+      id: "d",
+      key: "d",
+      projectId: "studio-b",
+      projectDisplayName: "Studio",
+      name: "Side",
+      branch: "side",
+    },
+  );
+}
 export const useWorkspaces = ({ where, groupBy }) => {
   const items = (window.single ? [workspace] : list).filter(where);
   if (!groupBy) return items;
@@ -37,21 +57,30 @@ export const useWorkspaces = ({ where, groupBy }) => {
     items: items.filter((w) => w.projectId === id),
   }));
 };
-export const useWorkspace = (w) => w;
-// Only the snapshot changes. The picker receives no new list or reference.
+export function useWorkspace(w) {
+  const moved = useSyncExternalStore(subscribe, () => window.moved === w.id);
+  return moved ? { ...w, projectId: "moved" } : w;
+}
+window.moveWorkspace = (id) => {
+  window.moved = id;
+  for (const listener of listeners) listener();
+};
+// A single snapshot change reaches every subscriber without replacing refs.
+const listeners = new Set();
+function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+window.updateSession = (changes) => {
+  window.liveSnapshot = { ...window.liveSnapshot, ...changes };
+  for (const listener of listeners) listener();
+};
 export function useAgent(ref) {
-  const [snapshot, setSnapshot] = useState(window.liveSnapshot);
-  useEffect(() => {
-    if (!window.liveSnapshot || ref?.id !== window.liveSnapshot.id) return;
-    window.updateSession = (changes) => {
-      window.liveSnapshot = { ...window.liveSnapshot, ...changes };
-      setSnapshot(window.liveSnapshot);
-    };
-    return () => {
-      delete window.updateSession;
-    };
-  }, [ref?.id]);
-  return snapshot && snapshot.id === ref?.id ? snapshot : ref;
+  return useSyncExternalStore(subscribe, () =>
+    window.liveSnapshot && ref?.id === window.liveId
+      ? window.liveSnapshot
+      : ref,
+  );
 }
 export const useAgents = ({ where }) =>
   window.liveCase
