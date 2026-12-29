@@ -112,7 +112,7 @@ export function assignment(
       ] : []),
       "Stay within your role even if the brief is broader. Do not delegate. Return evidence, limitations and next steps. Only move the task to review if the work is ready and board updates are authorized.",
       ...(workerHandoff && plan ? [
-        "Managed handoff enabled. Do not change board status. Only after meeting acceptance checks, stopping all work and resolving blockers, end your final reply with these two lines. Replace the brackets with a specific check and result. Omit the signal on failure, unresolved findings or uncertainty. This releases the checkout for the next approved worker. Do not resume work.",
+        "Managed handoff enabled. The scheduler checks prerequisites before dispatch. Earlier cards may remain in progress with idle workers. Do not read other transcripts. Check for active writers and stop on uncertainty. Do not change board status. Only after meeting acceptance checks, stopping all work and resolving blockers, end your final reply with these two lines. Replace the brackets with a specific check and result. Omit the signal on failure, unresolved findings or uncertainty. This releases the checkout for the next approved worker. Do not resume work.",
         "Evidence: [check and result]\n" + handoffSignal(task.key, plan.revision, plan.step),
       ] : []),
     ].join("\n\n"),

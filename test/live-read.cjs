@@ -8,6 +8,8 @@ const invoke = (tool, ...args) => JSON.parse(execFileSync(tool, [...args, "--jso
 }));
 async function verify() {
   const [prefix, ...keys] = process.argv.slice(2);
+  const reconnect = process.env.TEAM_RECONNECT === "1";
+  const targets = [];
   assert.ok(/^[A-Z][A-Z0-9]{0,9}$/.test(prefix) && keys.length === 2 &&
     new Set(keys).size === 2 && keys.every(k => new RegExp("^"+prefix+"-[1-9][0-9]*$").test(k)));
   const workspaces = invoke("paseo", "workspace", "ls");
@@ -42,10 +44,41 @@ async function verify() {
       assert.ok(workspace && !workspace.background);
       const session = invoke("paseo", "agent", "inspect", link.threadId);
       assert.ok(session.Id === link.threadId && realpathSync(session.Cwd) === realpathSync(workspace.cwd));
+      targets.push({workspaceId: link.workspaceId, directory: workspace.cwd, threadId: link.threadId, key});
       paths.add(realpathSync(workspace.cwd));
       sessions.add(session.Id);
     }
-    assert.ok(paths.size === 2 && sessions.size === 2);
+    assert.equal(sessions.size, 2);
+    if (reconnect) {
+      assert.equal(paths.size, 1);
+      assert.equal(targets[0].workspaceId, targets[1].workspaceId);
+      const { createPaseoClient } = require("@getpaseo/client");
+      const { workspaceId, directory } = targets[0];
+      const target = { projectId, workspaceId, directory };
+      // Only disconnect this disposable client. Never stop the daemon or any worker.
+      for (let pass = 0; pass < 2; pass++) {
+        const paseo = createPaseoClient({url:"ws://127.0.0.1:6767/ws",connectTimeoutMs:5000});
+        const read = (method, input) => handlers.get(method.name)(input, {paseo});
+        try {
+          await paseo.connect();
+          const state = await read(rpc.checkoutStatus, target);
+          assert.equal(state.state, "reserved");
+          assert.equal(state.owner?.key, targets[1].key);
+          for (const {threadId, key} of targets) {
+            const link = {projectId, workspaceId, threadId};
+            await read(rpc.sessionMetrics, link);
+            await assert.rejects(read(rpc.sessionMetrics, {...link,projectId:"wrong-project"}));
+            const detail = await read(rpc.boardShow, {projectId,key});
+            assert.deepEqual(detail.threads, [threadId]);
+            assert.ok(!detail.pending);
+          }
+        } finally { await paseo.close(); }
+        assert.equal((await read(rpc.checkoutStatus, target)).state, "unknown");
+      }
+      console.log("Live reconnect passed. Both links stable, foreign scope rejected, offline state unknown and checkout reserved.");
+      return;
+    }
+    assert.equal(paths.size, 2);
     console.log("Live read passed. Two distinct checkouts, exact session links and current task revisions. No pending delivery.");
   } finally { cleanup(); }
 }

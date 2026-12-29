@@ -1063,7 +1063,7 @@ test("release decisions require the reviewed scope, current HEAD and one-use app
   assert.equal(calls, 1);
 });
 
-for (const automatic of ["alias", "ambiguous", "signal", "stop", "default", true, false]) test(typeof automatic === "string"
+for (const automatic of ["missing inventory", "alias", "ambiguous", "signal", "stop", "default", true, false]) test(typeof automatic === "string"
   ? "managed worker handoff · " + automatic : automatic
   ? "managed timer advances once per completed task and stops at the end of scope"
   : "managed approval freezes scope, gates quota and serializes independent review across holds", async t => {
@@ -1145,6 +1145,15 @@ for (const automatic of ["alias", "ambiguous", "signal", "stop", "default", true
     async function check() {
       await run("pause",runId);
       return run("resume",runId);
+    }
+    if (automatic === "missing inventory") {
+      delete worker.backgroundWork;
+      const blocked = await check();
+      assert.equal(blocked.state, "held");
+      assert.match(blocked.message, /cannot verify background work/);
+      assert.equal(blocked.completed, 0);
+      assert.equal(agents.size, 1);
+      return;
     }
     if (automatic === "default") {
       assert.doesNotMatch(prompts[0],/TEAM HANDOFF/);

@@ -120,6 +120,8 @@ Team Kit checks the active run every 15 seconds. By default it waits for Done, a
 
 Choose **Enable worker handoff** before reviewing prompts to let the next approved step start when the worker finishes. The final reply must end with a specific evidence line and the exact task, revision and step signal in its prompt. The host checks the task revision, original session, provider, model, queue, permissions and background activity. The reply is self-reported. Review the evidence independently. Cards stay open and sessions stay idle. Avoid resuming earlier sessions while the queue is active. After the plan, review and close those sessions before reusing the checkout. If a worker omits the signal, use the normal Done and closed-session process.
 
+If Paseo cannot verify background work, the checkout stays reserved. Check the original session and the host’s background work inventory. Keep the queue stopped if the provider cannot supply the inventory. An idle label alone cannot clear the hold.
+
 A fresh report must show more than 10% remaining in every provider window. At or below that reserve Team Kit checks again every minute. Missing, ambiguous or stale reports require investigation and **Resume approved run**. Team Kit does not switch accounts or retry an uncertain launch.
 
 **Pause** and **Stop queue** prevent future dispatches. They leave current sessions and starts already in progress alone. Changing a draft does not change an approved run. Stop the queue before changing scope. Restarting the plugin expires approval. Check linked sessions and delivery receipts before approving any remaining steps as a new plan. Approval never covers release, publishing or destructive operations.

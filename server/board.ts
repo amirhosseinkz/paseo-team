@@ -1136,6 +1136,11 @@ export function registerBoard(
             const agent = await verifiedAgent(paseo,q.projectId,q.workspaceId,status.threadId,true);
             if (agent.labels?.task !== t.key || agent.labels.role !== step.role) throw Error();
             if (disposed || status.state !== "running") return;
+            if ((agent.status === "idle" || agent.status === "closed") &&
+                agent.backgroundWork?.count == null) {
+              reason = t.key + " · Paseo cannot verify background work. Checkout reserved. Check the original session before resuming.";
+              throw Error();
+            }
             if (t.status !== "done" || agent.status !== "closed" || agent.backgroundWork?.count !== 0) {
               status.message = t.key + (scope.workerHandoff
                 ? " · waiting for verified worker handoff or Done and closure"

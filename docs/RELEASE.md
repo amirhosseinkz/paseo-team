@@ -41,3 +41,14 @@ The coordinator can run `node test/live-read.cjs PREFIX PREFIX-1 PREFIX-2` with 
 | Client accessibility | Browser fixtures cover four widths, keyboard controls, forced reduced motion and automated checks. | Check native focus, screen-reader announcements and device layouts with the accessibility reviewer. |
 
 For a live managed test, use two harmless, independently reviewable tasks with separate providers. Preview both prompts and confirm only one plan revision. Pause before finishing the first task. Verify the second stays unstarted until resume, the first card reaches Done and the first session closes. Verify the second card has exactly one linked session. Record pass or failure, host version and any remaining receipts without private content. Stop the queue, reconcile any holds and close only the test sessions. A plugin reload ends all running approvals.
+
+## Supervised local run on 2026-12-29
+
+The coordinator exercised the managed server handler from 8a8b8a9 through a local Paseo 0.22 client. An operator approved two read-only version checks in one TEAM workspace. The installed UI was outside this test. Automatic board starts remained off.
+
+- Preflight stopped before launch when the SDK supplied only a snapshot timestamp. The adapter now accepts that timestamp when an individual timestamp is absent. It still rejects stale, ambiguous or unavailable usage.
+- The first worker required permission and ownership clarification. Its final evidence and handoff triggered exactly one independent reviewer while the first session remained idle. Both returned the expected version comparison. Neither session changed the files.
+- The reviewer had no background work inventory. The host rejected the direct inventory query. The coordinator ended the test harness with both tasks linked and the checkout reserved. No automatic release was verified. Do not infer zero work from absent inventory.
+- A disposable client disconnected and reconnected. The checkout was unknown offline and reserved online. Both links remained stable and the metrics request with a foreign project was rejected. This covers client disconnects between reads. It leaves daemon interruption during dispatch, device checks and broader project isolation open.
+
+For a read-only recheck on the same local host, run `TEAM_RECONNECT=1 node test/live-read.cjs PREFIX PREFIX-1 PREFIX-2` with the approved pair in dispatch order. Both sessions must remain linked in one workspace, and the second must own the checkout. This checks the local daemon at port 6767 and disconnects only the test client.

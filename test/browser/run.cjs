@@ -81,6 +81,17 @@ async function checkContrast(locator) {
   assert.ok(ratio(2) >= 4.5, "Text contrast " + ratio(2) + " for " + colors);
 }
 
+async function checkAccessibleButton(page, name, state) {
+  const session = await page.context().newCDPSession(page);
+  try {
+    const {nodes} = await session.send("Accessibility.getFullAXTree");
+    const buttons = nodes.filter(n => !n.ignored && n.role.value === "button" && n.name?.value === name);
+    assert.equal(buttons.length, 1, name);
+    if (state) assert.ok(buttons[0].properties.some(p =>
+      p.name === state && String(p.value.value) === "true"), name + " " + state);
+  } finally { await session.detach(); }
+}
+
 async function checkManaged(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 840 } });
   page.setDefaultTimeout(4000);
@@ -111,6 +122,7 @@ async function checkManaged(browser, width) {
   await page.getByText(/TEAM HANDOFF DEMO-4 revision 1 step 1/).waitFor();
   await button("Hide prompt DEMO-4").click();
   await preview(page, width, "managed", approve);
+  await checkAccessibleButton(page, "Disable worker handoff", "pressed");
   await audit(page, "managed " + width);
   await approve.press("Enter");
   assert.equal(await page.evaluate(() => window.scope.workerHandoff), true);
@@ -241,6 +253,7 @@ async function checkMap(page, width) {
   assert.equal(await child.count(), 0);
   await expand.click();
   await preview(page, width, "map", button("Collapse DEMO-1"));
+  await checkAccessibleButton(page, "Collapse DEMO-1", "expanded");
   await audit(page, "map " + width);
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -814,6 +827,7 @@ async function checkInbox(browser, width) {
   for (const forbidden of ["Resolve", "Retry", "Start", "Dismiss"])
     assert.ok(!inboxButtons.some((text) => new RegExp("^" + forbidden + "(\\b|$)").test(text)));
   await preview(page, width, "inbox", counts);
+  await checkAccessibleButton(page, "Show all");
   await audit(page, "inbox " + width);
   await search.fill("no matching workspace");
   await counts.waitFor();
