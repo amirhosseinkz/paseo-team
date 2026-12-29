@@ -204,6 +204,8 @@ export const useRpc = (rpc) => async (q) => {
       window.comments.unshift({ ...q, createdAt: new Date().toISOString() });
       if (window.losePost) throw Error("lost reply");
       return { ok: true };
+    case "inboxnote":
+      return { key: q.key, note: window.comments.find(m => m.key === q.key)?.body ?? null };
     case "show":
       if (window.readonly && q.requireWrite) throw Error("read-only");
       return {

@@ -12,7 +12,7 @@ import {
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
 import { useReports } from "./capacity";
-import { boardShow, quotaAlerts } from "../shared/board";
+import { inboxNote, quotaAlerts } from "../shared/board";
 import { activity, inScope, sessionTitle } from "./activity";
 import { AttentionInbox } from "./AttentionInbox";
 
@@ -148,41 +148,26 @@ function BoardNote({
   task: string;
   color: string;
 }) {
-  const show = useRpc(boardShow);
+  const show = useRpc(inboxNote);
   const showRef = useRef(show);
   showRef.current = show;
-  const [bodies, setBodies] = useState<readonly string[]>([]);
+  const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     showRef
       .current({ projectId, key: task })
       .then((result) => {
         if (!active) return;
-        setBodies(
-          result.task?.key === task
-            ? result.comments
-                .map((entry) => entry.body.trim())
-                .filter((body) => body.length > 0)
-            : [],
-        );
+        setNote(result.key === task ? result.note : null);
       })
       .catch(() => {
-        if (active) setBodies([]);
+        if (active) setNote(null);
       });
     return () => {
       active = false;
     };
   }, [projectId, task]);
-  if (!bodies.length) return null;
-  return (
-    <>
-      {bodies.map((body, index) => (
-        <Text key={index} style={{ color, fontSize: 13, lineHeight: 18 }}>
-          {body}
-        </Text>
-      ))}
-    </>
-  );
+  return note ? <Text style={{ color, fontSize: 13, lineHeight: 18 }}>{note}</Text> : null;
 }
 
 function ThreadLink({
@@ -268,6 +253,7 @@ function ThreadLink({
       </Text>
       {boardKey.test(item.task) && (
         <BoardNote
+          key={JSON.stringify([host.id, location.projectId, item.task])}
           projectId={location.projectId}
           task={item.task}
           color={theme.colors.foreground}

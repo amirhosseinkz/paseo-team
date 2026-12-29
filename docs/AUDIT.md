@@ -48,3 +48,7 @@ Measured by the supervisor at M2: `npm run typecheck` passes, `npm test` runs 39
 2. F1 verified once upstream staleness support exists, or F1 stands honestly documented as an adapter limitation the upstream dependency has not closed.
 3. No release without supervised evaluation of the untested areas above: one live start with attach and one bridge loss on a real host, before anything wider.
 4. Version bump in `package.json` with the paseo requirement unchanged (`paseo-plugin.json` requires `>=0.22.0`), release notes naming F1 through F5 disposition and the untested areas list.
+
+## Follow-up to F1
+
+Team Kit now includes the reviewed task timestamp on moves and comments, rejects simultaneous changes for the same key inside the same handler, and checks the requested status and stage against the update result. Tests cover two simultaneous callers, mismatched results, proposals and stale timestamps. An independent writer can still race the final CLI call because the installed Tasks CLI exposes no documented conditional update flag.

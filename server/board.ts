@@ -27,6 +27,7 @@ import {
   boardUpdate,
   boardShow,
   boardComment,
+  inboxNote,
 } from "../shared/board";
 
 const defaultExecutable = join(
@@ -647,6 +648,20 @@ export function registerBoard(
       return member(project, result.parse(await call(...args)).task);
     }),
   );
+  // The host-wide inbox needs no task description, links or comment history.
+  server.handle(inboxNote, input =>
+    guarded(async () => {
+      const { projectId, key } = inboxNote.input.parse(input);
+      const project = await resolve(projectId);
+      const { task, comments } = await lookup(project, key);
+      const latest = comments.filter(c => c.taskId === task.id)
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+      const note = latest?.body.trim() ?? "";
+      const plain = /^[\p{L}\p{M}\p{N} ,’'()!?–—-]{1,119}\.?$/u.test(note) &&
+        !/(?:password|passwd|secret|bearer|token|key|cookie|authorization|credential|prompt|transcript|private|[a-z0-9-]{20}|\d{8})/i.test(note);
+      return { key, note: plain ? note : null };
+    }),
+  );
   server.handle(boardShow, (input) =>
     guarded(async () => {
       const { projectId, key, requireWrite } = boardShow.input.parse(input);
@@ -673,30 +688,37 @@ export function registerBoard(
   );
   server.handle(boardUpdate, (input) =>
     guarded(async () => {
-      const { projectId, key, status, stage } = boardUpdate.input.parse(input);
-      const project = await resolve(projectId, true);
-      const { stages } = project;
-      if (stage && (!stages.includes(stage) || stage.toLowerCase() === "none"))
-        throw new Error();
-      const { task } = await lookup(project, key);
-      const args = ["update", key];
-      if (status) args.push("--status=" + status);
-      if (stage !== undefined) args.push("--stage=" + (stage ?? "none"));
-      const updated = result.parse(await call(...args)).task;
-      if (updated.id !== task.id || updated.key !== key) throw new Error();
-      return member(project, updated);
+      const { projectId, key, updatedAt, status, stage } = boardUpdate.input.parse(input);
+      return exclusive(key, async () => {
+        const project = await resolve(projectId, true);
+        if (stage && (!project.stages.includes(stage) || stage.toLowerCase() === "none"))
+          throw Error();
+        const { task } = await lookup(project, key);
+        if (task.idea || task.updatedAt !== updatedAt) throw Error();
+        const args = ["update", key];
+        if (status) args.push("--status=" + status);
+        if (stage !== undefined) args.push("--stage=" + (stage ?? "none"));
+        const updated = result.parse(await call(...args)).task;
+        if (updated.id !== task.id || updated.key !== key || updated.idea ||
+            (status && updated.status !== status) ||
+            (stage !== undefined && updated.stage !== stage)) throw Error();
+        return member(project, updated);
+      });
     }),
   );
   server.handle(boardComment, (input) =>
     guarded(async () => {
-      const { projectId, key, body } = boardComment.input.parse(input);
-      const project = await resolve(projectId, true);
-      const { task } = await lookup(project, key);
-      const response = receipt.parse(
-        await call("comment", key, "--body=" + body),
-      );
-      if (response.comment.taskId !== task.id) throw new Error();
-      return { ok: true as const };
+      const { projectId, key, updatedAt, body } = boardComment.input.parse(input);
+      return exclusive(key, async () => {
+        const project = await resolve(projectId, true);
+        const { task, comments } = await lookup(project, key);
+        if (task.idea || task.updatedAt !== updatedAt) throw Error();
+        if (comments.some(c => c.taskId === task.id && c.body.trim() === body.trim()))
+          return { ok: true as const };
+        const response = receipt.parse(await call("comment", key, "--body=" + body));
+        if (response.comment.taskId !== task.id) throw Error();
+        return { ok: true as const };
+      });
     }),
   );
 }

@@ -78,6 +78,7 @@ export const boardUpdate = defineRpc({
     .strictObject({
       projectId,
       key,
+      updatedAt: z.iso.datetime(),
       status: status.optional(),
       stage: stage.nullable().optional(),
     })
@@ -99,9 +100,15 @@ export const boardShow = defineRpc({
     idea: z.boolean().optional(),
   }),
 });
+export const inboxNote = defineRpc({
+  name: "team.board.inboxnote",
+  input: z.strictObject({ projectId, key }),
+  output: z.strictObject({ key, note: text(120).nullable() }),
+});
+
 export const boardComment = defineRpc({
   name: "team.board.comment",
-  input: z.strictObject({ projectId, key, body }),
+  input: z.strictObject({ projectId, key, updatedAt: z.iso.datetime(), body }),
   output: z.strictObject({ ok: z.literal(true) }),
 });
 

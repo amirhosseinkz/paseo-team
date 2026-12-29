@@ -64,6 +64,14 @@ function mock(overrides = {}) {
     { handle: (contract, handler) => handlers.set(contract, handler) },
     async (args) => {
       calls.push(args);
+      if (args[0] === "update" && !overrides.update) {
+        const updated = { ...task };
+        for (const arg of args) {
+          if (arg.startsWith("--status=")) updated.status = arg.slice(9);
+          if (arg.startsWith("--stage=")) updated.stage = arg === "--stage=none" ? null : arg.slice(8);
+        }
+        return { task: updated };
+      }
       const result = responses[args[0]];
       if (result instanceof Error) throw result;
       return result;
@@ -105,6 +113,7 @@ test("writes use fixed flags and preserve option-like text as a value", async ()
     "--json",
   ]);
   await invoke(rpc.boardUpdate, {
+    updatedAt: task.updatedAt,
     projectId,
     key,
     stage: "QA",
@@ -117,9 +126,9 @@ test("writes use fixed flags and preserve option-like text as a value", async ()
     "--stage=QA",
     "--json",
   ]);
-  await invoke(rpc.boardUpdate, { projectId, key, stage: null });
+  await invoke(rpc.boardUpdate, { updatedAt: task.updatedAt, projectId, key, stage: null });
   assert.deepEqual(calls.at(-1), ["update", key, "--stage=none", "--json"]);
-  assert.deepEqual(await invoke(rpc.boardComment, { projectId, key, body }), {
+  assert.deepEqual(await invoke(rpc.boardComment, { updatedAt: task.updatedAt, projectId, key, body }), {
     ok: true,
   });
   assert.deepEqual(calls.at(-1), ["comment", key, "--body=" + body, "--json"]);
@@ -153,13 +162,13 @@ test("rejects invalid inputs before invoking CLI", async () => {
   const { calls, invoke } = mock();
   for (const bad of ["bad-1", "A2-0", "A2-01", "A2-2 --notify", "A2-1\n"]) {
     await assert.rejects(
-      invoke(rpc.boardComment, { projectId, key: bad, body: "x" }),
+      invoke(rpc.boardComment, { updatedAt: task.updatedAt, projectId, key: bad, body: "x" }),
     );
   }
-  await assert.rejects(invoke(rpc.boardUpdate, { projectId, key }));
+  await assert.rejects(invoke(rpc.boardUpdate, { updatedAt: task.updatedAt, projectId, key }));
   await assert.rejects(invoke(rpc.boardList, { projectId, project: "other" }));
   await assert.rejects(
-    invoke(rpc.boardComment, { projectId, key, body: "x".repeat(2001) }),
+    invoke(rpc.boardComment, { updatedAt: task.updatedAt, projectId, key, body: "x".repeat(2001) }),
   );
   assert.equal(calls.length, 0);
 });
@@ -174,7 +183,7 @@ test("scope mismatches and invalid stages prevent writes, errors hide CLI detail
   ]) {
     const { calls, invoke } = mock(overrides);
     await assert.rejects(
-      invoke(rpc.boardUpdate, { projectId, key, stage: "QA" }),
+      invoke(rpc.boardUpdate, { updatedAt: task.updatedAt, projectId, key, stage: "QA" }),
       { message: "Task board request failed. Refresh before retrying." },
     );
     assert.ok(calls.every((args) => ["project", "show"].includes(args[0])));
@@ -234,10 +243,10 @@ test("missing, ambiguous or colliding links fail before task access", async () =
     });
     await assert.rejects(invoke(rpc.boardShow, { projectId, key }));
     await assert.rejects(
-      invoke(rpc.boardUpdate, { projectId, key, status: "todo" }),
+      invoke(rpc.boardUpdate, { updatedAt: task.updatedAt, projectId, key, status: "todo" }),
     );
     await assert.rejects(
-      invoke(rpc.boardComment, { projectId, key, body: "test" }),
+      invoke(rpc.boardComment, { updatedAt: task.updatedAt, projectId, key, body: "test" }),
     );
     await assert.rejects(
       invoke(rpc.boardCreate, { projectId, title: "Example" }),
@@ -266,10 +275,10 @@ test("auto-start projects remain readable but reject all writes", async () => {
     invoke(rpc.boardCreate, { projectId, title: "Example" }),
   );
   await assert.rejects(
-    invoke(rpc.boardComment, { projectId, key, body: "Example" }),
+    invoke(rpc.boardComment, { updatedAt: task.updatedAt, projectId, key, body: "Example" }),
   );
   await assert.rejects(
-    invoke(rpc.boardUpdate, { projectId, key, status: "done" }),
+    invoke(rpc.boardUpdate, { updatedAt: task.updatedAt, projectId, key, status: "done" }),
   );
   assert.ok(
     calls.every((args) => ["project", "list", "show"].includes(args[0])),
@@ -280,7 +289,7 @@ test("foreign keys and mismatched returned membership fail closed", async () => 
   const { invoke, calls } = mock();
   await assert.rejects(invoke(rpc.boardShow, { projectId, key: "Z-1" }));
   await assert.rejects(
-    invoke(rpc.boardUpdate, { projectId, key: "Z-1", stage: null }),
+    invoke(rpc.boardUpdate, { updatedAt: task.updatedAt, projectId, key: "Z-1", stage: null }),
   );
   assert.ok(calls.every((args) => args[0] === "project"));
   for (const foreign of [
@@ -293,7 +302,7 @@ test("foreign keys and mismatched returned membership fail closed", async () => 
     });
     await assert.rejects(app.invoke(rpc.boardList, { projectId }));
     await assert.rejects(
-      app.invoke(rpc.boardComment, { projectId, key, body: "Example" }),
+      app.invoke(rpc.boardComment, { updatedAt: task.updatedAt, projectId, key, body: "Example" }),
     );
     assert.ok(app.calls.every((args) => args[0] !== "comment"));
   }
@@ -755,4 +764,44 @@ test("different tasks share a durable checkout claim across aliases and plugin i
   assert.deepEqual(await instance(4, nested).check(), { state: "reserved" });
   await assert.rejects(instance(4, nested).start());
   assert.equal(starts.length, 2);
+});
+
+test("host rejects stale edits and proposals before any write", async () => {
+  for (const delta of [{ idea: true }, { updatedAt: "2026-12-29T12:00:00Z" }]) {
+    const { invoke, calls } = mock({ show: { task: { ...task, ...delta }, comments: [] } });
+    const target = { projectId, key, updatedAt: task.updatedAt };
+    await assert.rejects(invoke(rpc.boardUpdate, { ...target, status: "done" }));
+    await assert.rejects(invoke(rpc.boardComment, { ...target, body: "Reviewed" }));
+    assert.equal(calls.filter(([cmd]) => cmd === "show").length, 2);
+    assert.ok(calls.every(([cmd]) => ["project", "show"].includes(cmd)));
+  }
+});
+
+test("only one simultaneous task edit reaches the CLI and its result is checked", async () => {
+  const { invoke, calls } = mock();
+  const target = { projectId, key, updatedAt: task.updatedAt, status: "done" };
+  const results = await Promise.allSettled([
+    invoke(rpc.boardUpdate, target),
+    invoke(rpc.boardUpdate, { ...target, status: "on_hold" }),
+  ]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  assert.equal(calls.filter(([cmd]) => cmd === "update").length, 1);
+  await assert.rejects(mock({ update: { task } }).invoke(rpc.boardUpdate, target));
+});
+
+test("the inbox only returns one short plain note with no task or account metadata", async () => {
+  for (const body of [
+    "Leave this permission for Paseo.", "first line\nprivate transcript",
+    "/tmp/fixture", "Bearer abc", "test@example.com", "https://example.com",
+    "password=synthetic", "sk-fake-key", "a".repeat(121),
+  ]) {
+    const comments = [
+      { taskId: task.id, body, createdAt: task.updatedAt },
+      { taskId: "foreign", body: "Wrong task", createdAt: task.updatedAt },
+    ];
+    const { invoke } = mock({ show: { task, comments } });
+    assert.deepEqual(await invoke(rpc.inboxNote, { projectId, key }), {
+      key, note: body.startsWith("Leave") ? body : null,
+    });
+  }
 });

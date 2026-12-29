@@ -47,3 +47,9 @@ Open **Capacity** to see the lowest valid remaining percentage for each reportin
 The chooser shows a host quota notice when a linked project is present and Paseo Usage reports zero remaining. A report below one percent can still be positive. Check the original account in Paseo Usage before deciding which work is affected. Team Kit does not infer a task, account or model from a provider limit.
 
 Record the last verified revision, checks, unfinished work and next step in the affected task’s handoff. Confirm the previous session and background work have stopped before replacing the writer. Leave uncertain deliveries on hold.
+
+## Board changes and inbox notes
+
+Team Kit checks the reviewed task revision again before moving a task or posting a comment. A stale revision or unapproved proposal blocks the change. Refresh and review the current task before trying again. An uncertain post still requires checking the original history.
+
+The inbox can show the latest short, plain task note. It omits long or multiline notes and filters common path and credential formats. This filter cannot detect every sensitive phrase. Keep private details outside the board.

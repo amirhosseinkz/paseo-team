@@ -566,7 +566,7 @@ function Dashboard(
         return;
       }
       try {
-        await comment({ projectId, key, body });
+        await comment({ projectId, key, updatedAt: task.updatedAt, body });
       } catch {
         holdPost(true);
         return;
@@ -609,7 +609,7 @@ function Dashboard(
         warn("Task changed. Check the latest details first.");
         return;
       }
-      const t = await update({ projectId, key: task.key, ...change });
+      const t = await update({ projectId, key: task.key, updatedAt: task.updatedAt, ...change });
       inspect({ ...fresh, task: t });
 
       await refresh();
