@@ -25,3 +25,11 @@ Use **Getting started** on the project chooser to reopen the guide. Search for t
 Choose a ready task or explicitly save a new one. Select the role, provider and model, then choose **Preview assignment**. Review the directory, provider and prompt. Cancel to leave without starting. **Start assignment** requests a session and may incur provider charges. Inspect the work and handle permission requests in the original Paseo thread.
 
 For a reservation in this project and workspace, the preview shows the task key, assigned role, short session ID and reason. Compare the ID with the original thread in Paseo. A different workspace sees only the reservation. An interrupted or unreadable reservation blocks Start. Keep unresolved deliveries on hold and ask the host operator to check the original session, board links and background work.
+
+## Plan work
+
+Open **Plan work** in a workspace. Enter the goal and give each step a title, an owner and an acceptance check. Add a reviewer, skills, proposed role, workspace, provider and model when known. Select **After step** for each prerequisite. Step numbers stay fixed when the order changes.
+
+**Confirm plan** shows the work in dependency order. Missing details appear as **Unknown**. **Edit plan** invalidates confirmation until you confirm a new revision. Planning creates no board records or sessions.
+
+Use **Hide plan** to return to the dashboard. Each workspace keeps its own draft while this Team Kit screen is open. Closing or reloading the screen clears these local plans. Keep secrets and private evidence out of the editor.

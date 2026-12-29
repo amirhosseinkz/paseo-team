@@ -61,6 +61,54 @@ async function audit(page, screen) {
   }
 }
 
+async function checkPlan(page, width) {
+  const button = name => page.getByRole("button", { name, exact: true }).first();
+  const fill = (name, value) => page.getByLabel(name, { exact: true }).fill(value);
+  const changes = () => page.evaluate(() => [window.started, window.writes]);
+  const before = await changes();
+  await button("Plan work").press("Enter");
+  await button("Confirm plan").click();
+  await page.getByText(/Step 1 needs an owner/).waitFor();
+  await fill("Plan goal", "Ready the demo");
+  await fill("Task title", "Prepare the fixture");
+  await fill("Owner", "Builder");
+  await fill("Acceptance check", "Fixture loads");
+  await button("Add step").click();
+  await fill("Task title", "Review the fixture");
+  await fill("Owner", "Reviewer");
+  await fill("Acceptance check", "All checks pass");
+  await button("After step 1").click();
+  await button("Step 1").click();
+  await button("After step 2").click();
+  await button("Confirm plan").click();
+  await page.getByText(/Dependency cycle/).waitFor();
+  await button("After step 2").click();
+  await button("Confirm plan").click();
+  await page.getByText("Confirmed revision 1").waitFor();
+  await page.getByText("Provider · Unknown").first().waitFor();
+  await page.getByText("After step 1", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  await audit(page, "plan " + width);
+  await button("Edit plan").press("Enter");
+  await page.getByText("Unconfirmed changes").waitFor();
+  await fill("Plan goal", "Revised demo");
+  await button("Confirm plan").click();
+  await page.getByText("Confirmed revision 2").waitFor();
+  await button("Hide plan").click();
+  await button("Switch workspace").click();
+  await page.getByLabel("Search projects").fill("beta");
+  await button(/Staging.*beta.*Enter office/).click();
+  await button("Plan work").click();
+  assert.equal(await page.getByLabel("Plan goal").inputValue(), "");
+  await button("Switch workspace").click();
+  await page.getByLabel("Search projects").fill("main");
+  await button(/Main.*main.*Enter office/).click();
+  await button("Plan work").click();
+  await page.getByText("Revised demo", { exact: true }).waitFor();
+  await button("Hide plan").click();
+  assert.deepEqual(await changes(), before);
+}
+
 async function checkMap(page, width) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const expand = button("Expand DEMO-1");
@@ -1108,6 +1156,7 @@ async function checkPicker(browser, width) {
         });
       await click(/Main.*main.*Enter office/);
       await audit(p, "dashboard " + width);
+      await checkPlan(p, width);
       await click("New task");
       await click("Launch");
       await p.getByText(/Anyone with board access/).waitFor();

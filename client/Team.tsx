@@ -27,6 +27,8 @@ import { inScope } from "./activity";
 import { filterTasks, names, order, playbooks } from "../shared/flow";
 import { useWorkspace, type WorkspaceRef } from "@getpaseo/plugin/client";
 import { Overview } from "./Overview";
+import { PlanEditor } from "./PlanEditor";
+import { newPlan, type Plan } from "../shared/plan";
 import { Assignment } from "./Assignment";
 
 const mint = "#65dfc0",
@@ -154,6 +156,7 @@ function FirstRunNotice({
 
 export function Team(props: PluginScreenProps) {
   const { host, theme } = props;
+  const plans = useRef(new Map<string, Plan>());
   const [firstRun, setFirstRun] = useState(!welcomeDismissed);
   function dismissWelcome() {
     welcomeDismissed = true;
@@ -189,6 +192,7 @@ export function Team(props: PluginScreenProps) {
       <Bound
         key={current.key}
         {...props}
+        plans={plans.current}
         space={current}
         enter={enter}
         expectedProject={expectedProject}
@@ -212,6 +216,7 @@ export function Team(props: PluginScreenProps) {
   );
 }
 type BoundProps = PluginScreenProps & {
+  plans: Map<string, Plan>;
   space: WorkspaceRef;
   change: () => void;
   enter: (id: string, expectedProject?: string) => void;
@@ -356,6 +361,12 @@ function Dashboard(
     id = space.id;
   const { host, navigation, theme } = props,
     c = theme.colors;
+  const planKey = JSON.stringify([host.id, projectId, id]);
+  const [plan, setPlan] = useState(() => props.plans.get(planKey) ?? newPlan());
+  function savePlan(next: Plan) {
+    props.plans.set(planKey, next);
+    setPlan(next);
+  }
   const scroll = useRef<ScrollView>(null);
   const [wide, size] = useState(false);
   const online = useHosts().some(
@@ -1237,6 +1248,7 @@ function Dashboard(
           {workspaceName} · {props.host.label || "Local host"}
           {board?.prefix ? "   ·   " + board.prefix : ""}
         </Text>
+        <PlanEditor plan={plan} save={savePlan} theme={theme} Button={Button} />
         {openSiblings && (
           <View style={{ gap: 4 }}>
             {siblings.map((sibling) => (
