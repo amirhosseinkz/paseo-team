@@ -30,9 +30,8 @@ const script = buildSync({
 }).outputFiles[0].text;
 const assert = require("node:assert/strict");
 async function preview(page, width, name, anchor) {
-  if (!process.env.TEAM_PREVIEW || ![390, 1180].includes(width)) return;
+  if (!process.env.TEAM_PREVIEW || ![320, 390, 1024, 1180].includes(width)) return;
   await anchor.evaluate((el) => {
-    document.activeElement.blur();
     el.scrollIntoView({ block: "center" });
   });
   await page.screenshot({
@@ -198,6 +197,7 @@ async function checkMap(page, width) {
   assert.equal(await child.count(), 0);
   await expand.click();
   await preview(page, width, "map", button("Collapse DEMO-1"));
+  await audit(page, "map " + width);
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
     width,
@@ -403,6 +403,7 @@ async function checkHandoff(page, width) {
   const draft = page.getByText(body, { exact: true });
   await draft.waitFor();
   await preview(page, width, "handoff", draft);
+  await audit(page, "handoff " + width);
   if (width === 390) {
     await page.evaluate(() => {
       window.readonly = true;
@@ -769,6 +770,7 @@ async function checkInbox(browser, width) {
   for (const forbidden of ["Resolve", "Retry", "Start", "Dismiss"])
     assert.ok(!inboxButtons.some((text) => new RegExp("^" + forbidden + "(\\b|$)").test(text)));
   await preview(page, width, "inbox", counts);
+  await audit(page, "inbox " + width);
   await search.fill("no matching workspace");
   await counts.waitFor();
   for (const name of [
@@ -974,6 +976,7 @@ async function checkPicker(browser, width) {
       assert.equal(await page.getByText(other, { exact: true }).count(), 0);
     }
     await fits();
+    await preview(page, width, "office", page.getByText(title, { exact: true }).first());
     assert.equal(await page.evaluate(() => window.started), 0);
   }
 
@@ -1373,6 +1376,7 @@ async function checkPicker(browser, width) {
         });
       await click(/Main.*main.*Enter office/);
       await audit(p, "dashboard " + width);
+      await preview(p, width, "dashboard", p.getByRole("button", { name: "Plan work", exact: true }).first());
       await checkPlan(p, width);
       await click("New task");
       await click("Launch");
@@ -1387,6 +1391,8 @@ async function checkPicker(browser, width) {
           .inputValue(),
         /rollback/,
       );
+      await audit(p, "new task " + width);
+      await preview(p, width, "create", p.getByLabel("Task title"));
       if (width === 390) {
         await p.evaluate(() => (window.lose = true));
         await click("Create task");

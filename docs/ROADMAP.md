@@ -15,7 +15,7 @@ This document is a target production roadmap and an executable agent backlog. Ve
 
 ## Production rules
 
-- A person previews and confirms every start, handoff and ship. No agent starts automatically and no queue refills automatically.
+- A person previews and approves either an individual start or a bounded managed plan. Plan approval covers only the listed assignments. Handoffs and shipping require separate decisions. Keep board-wide auto-start off.
 - Every item keeps exact host, project, workspace, task, thread and revision identity. Native opening uses the original identity.
 - Every active task records one writer. A reviewer inspects in a separate context. Board status changes do not stop sessions.
 - A finished agent turn is not proof of a result. Completion and shipping require evidence tied to the revision that was checked.
@@ -70,7 +70,7 @@ M4 runs alongside M2 through M8 and sets standards those milestones must satisfy
 - Select one backlog item whose dependencies are complete and name its owner role.
 - Read the milestone outcome, scope, acceptance criteria and related contracts before changing files.
 - Keep changes inside the item scope and update shared contract consumers, tests and docs with the same item.
-- Keep automatic starts off. Do not start real sessions, write real boards or send real messages during development unless a human has approved a supervised test setup.
+- Keep board-wide automatic starts off. Do not start real sessions, write real boards or send real messages during development unless a human has approved a supervised test setup.
 - Add automated proof with the change. Browser fixtures record the complete action payload, including host and agent identity for native opening.
 - Record the command or scenario, environment, expected result, observed result and reviewer. Live proof uses redacted data and approved synthetic screenshots.
 - Mark blocked or unverified work as blocked or unverified. A finished agent turn is not acceptance.
@@ -385,12 +385,12 @@ Verified delivery is recorded in [PROGRESS.md](PROGRESS.md) after a batch passes
 - The plan lists tasks, dependencies, required skills, acceptance checks, proposed role, proposed provider, model, workspace and unknown values.
 - Validation flags cycles, missing dependencies, missing acceptance checks and missing owners.
 - A person can edit and confirm a plan. Confirmation records a plan revision and starts no session and writes no board.
-- Dependency order is visible in preview. Automatic scheduling, automatic role selection and automatic refill remain off. Each assignment still requires preview and manual start.
+- Dependency order is visible in preview. Editing or confirming a plan grants no permission to run it. Manual start is the default. Managed execution requires a separate preview and explicit approval.
 - Reusable role practices cover discover, design, build, verify, launch and maintain with expected outcomes, checks, handoff expectations and stop conditions. Roles guide instructions and do not enforce permissions.
-- Workspace practices include one main workspace per project, adding a workspace for separate context, comparing checkout paths before parallel writing, one writer per task, separate reviewer context, preview before every start, manual starts, checkpoint handoff, privacy, evidence and non-graphic parity.
+- Workspace practices include one main workspace per project, adding a workspace for separate context, comparing checkout paths before parallel writing, one writer per task, separate reviewer context, manual or managed assignment preview, checkpoint handoff, privacy, evidence and non-graphic parity.
 - Practices are reusable across projects, editable per project and visible in the assignment prompt preview.
 
-**Out of scope.** Capacity, quota and cost display are M7 scope. Automatic task scheduling, automatic role selection, automatic starts and permission enforcement through roles are out of scope.
+**Out of scope.** Capacity, quota and cost display are M7 scope. Unbounded scheduling, automatic role selection and permission enforcement through roles are out of scope.
 
 **Agent backlog.**
 
@@ -422,7 +422,7 @@ Verified delivery is recorded in [PROGRESS.md](PROGRESS.md) after a batch passes
 **Acceptance.**
 - A goal produces an editable plan with tasks, dependencies, skills, acceptance checks and visible unknowns.
 - Confirming a plan or practice starts no session and writes no board.
-- Every assignment from a plan still requires preview and manual start.
+- Every assignment must appear in the approved preview. Test manual start and opt-in managed execution separately. Changed scope, pending receipts, conflicting writers and stop requests must prevent further dispatch.
 - Practices are reusable across projects, visible in prompt preview and do not enforce permissions.
 
 **Proof package.**
