@@ -243,7 +243,7 @@ function ThreadLink({
         numberOfLines={2}
         style={{ color: theme.colors.foreground, fontWeight: "600" }}
       >
-        {navigation ? "Open thread" : "Thread unavailable"} {title},
+        {navigation ? "Open thread" : "Thread unavailable"} · {title}
       </Text>
       <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>
         {summary}

@@ -89,7 +89,7 @@ New Team Kit starts reserve the host directory by filesystem identity. For Git c
 
 Check for sessions launched before this upgrade or outside Team Kit separately. Team Kit cannot prevent an independent launch or someone reopening a closed thread. See [checkout recovery](docs/HELP.md#checkout-reserved).
 
-For accessibility regression checks, make `axe-core` available alongside the browser dependencies and run `TEAM_AXE=1 node test/browser/run.cjs`. Tested with axe-core 4.14.1. The checks cover the project chooser, dashboard and assignment preview using simulated data. The width matrix uses dark colors at 320 and 1024 pixels and light colors at 390 and 1180 pixels. The run fails on reported WCAG 2.0 and 2.1 A/AA violations. Manual screen reader verification remains separate.
+For accessibility regression checks, make `axe-core` available alongside the browser dependencies and run `TEAM_AXE=1 node test/browser/run.cjs`. Tested with axe-core 4.14.1. The checks cover the project chooser, dashboard, assignment preview, confirmed plan and evidence panel using simulated data. The width matrix uses dark colors at 320 and 1024 pixels and light colors at 390 and 1180 pixels. The run fails on reported WCAG 2.0 and 2.1 A/AA violations. Manual screen reader verification remains separate.
 
 ## Local upgrade rehearsal
 

@@ -92,11 +92,14 @@ async function checkPlan(page, width) {
   await button("Confirm plan").click();
   await page.getByText(/Dependency cycle/).waitFor();
   await button("After step 2").click();
+  await button("Go to step 2").click();
+  assert.equal(await page.getByLabel("Task title", { exact: true }).inputValue(), "Review the fixture");
   await button("Confirm plan").click();
   await page.getByText("Confirmed revision 1").waitFor();
-  await page.getByText("Provider · Unknown").first().waitFor();
+  await page.getByText(/Unknown · .*provider/).first().waitFor();
   await page.getByText("After step 1", { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  await preview(page, width, "plan", page.getByText("Dependency order", { exact: true }));
   await audit(page, "plan " + width);
   await button("Edit plan").press("Enter");
   await page.getByText("Unconfirmed changes").waitFor();
@@ -181,6 +184,8 @@ async function checkHandoff(page, width) {
     await button("All findings resolved and rechecked").click();
     await button("Check evidence").click();
     await page.getByText(/No deployment authorized/).waitFor();
+    await preview(page, width, "evidence", page.getByText(/No deployment authorized/));
+    await audit(page, "evidence " + width);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     await page.evaluate(() => { window.reviewCommit = "b"; });
     await button("Check evidence").click();
@@ -453,10 +458,10 @@ async function checkInbox(browser, width) {
   await inbox.getByText(/Demo · Paseo Usage.*5h window.*resets/).waitFor();
   const counts = inbox.getByText("2 permissions · 1 error", { exact: true });
   const permission = inbox.getByRole("button", {
-    name: /^Open thread Confirm changes, Permission/,
+    name: /^Open thread · Confirm changes Permission/,
   });
   const failed = inbox.getByRole("button", {
-    name: /^Open thread Check deployment, Error/,
+    name: /^Open thread · Check deployment Error/,
   });
   const search = page.getByLabel("Search projects");
   await counts.waitFor();
@@ -636,7 +641,7 @@ async function checkInbox(browser, width) {
   assert.match(failedText, /Error · Task unlinked · /);
   assert.match(failedText, /Host: Local · Agent: DeepSeek · Session · Agent ID: 3/);
   const second = inbox.getByRole("button", {
-    name: /^Open thread Grok session, Permission/,
+    name: /^Open thread · Grok session Permission/,
   });
   await second.waitFor();
   assert.doesNotMatch(await inbox.innerText(), /\/tmp\/secret-note/);
@@ -969,7 +974,7 @@ async function checkPicker(browser, width) {
     await blocked.addScriptTag({ content: script });
     await blocked
       .getByRole("button", {
-        name: /^Thread unavailable Confirm changes, Permission/,
+        name: /^Thread unavailable · Confirm changes Permission/,
       })
       .waitFor();
     assert.equal(
@@ -983,13 +988,13 @@ async function checkPicker(browser, width) {
     assert.equal(
       await blocked
         .getByRole("button", {
-          name: /^Thread unavailable Confirm changes, Permission/,
+          name: /^Thread unavailable · Confirm changes Permission/,
         })
         .isDisabled(),
       true,
     );
     const blockedThread = blocked.getByRole("button", {
-      name: /^Thread unavailable Confirm changes, Permission/,
+      name: /^Thread unavailable · Confirm changes Permission/,
     });
     await blockedThread.focus().catch(() => {});
     await blocked.keyboard.press("Enter");
@@ -1006,7 +1011,7 @@ async function checkPicker(browser, width) {
     });
     await threads.addScriptTag({ content: script });
     const confirm = threads.getByRole("button", {
-      name: /^Open thread Confirm changes, Permission/,
+      name: /^Open thread · Confirm changes Permission/,
     });
     await confirm.waitFor();
     await threads.getByRole("button", { name: "Show all", exact: true }).focus();
@@ -1030,7 +1035,7 @@ async function checkPicker(browser, width) {
       { serverId: "h", agentId: "2" },
     ]);
     const deployment = threads.getByRole("button", {
-      name: /^Open thread Check deployment, Error/,
+      name: /^Open thread · Check deployment Error/,
     });
     await deployment.focus();
     await threads.keyboard.press("Space");

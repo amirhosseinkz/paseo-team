@@ -32,6 +32,8 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
   const [focus, mark] = useState("");
   const step = plan.steps.find(s => s.id === active) ?? plan.steps[0];
   const review = reviewPlan(plan);
+  if (!step) return <Button label="Add first step" action={() =>
+    save(revise(plan, { steps: [newStep(plan.next)], next: plan.next + 1 }))} />;
   const ink = { color: c.foreground, lineHeight: 21 };
   const heading = { ...ink, fontWeight: "700", fontSize: 17 } as const;
   function patch(changes: Partial<Step>) {
@@ -67,23 +69,58 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
         <View style={{ backgroundColor: c.surface1, borderRadius: 14, padding: 14, gap: 12 }}>
           <Text accessibilityRole="header" style={heading}>Team plan</Text>
           <Text style={ink}>
-            This plan stays in this screen session. Confirmation saves a local revision without creating tasks or starting agents.
+            Local to this screen. Confirming a plan never creates tasks or starts agents.
           </Text>
           {plan.confirmed ? (
             <>
-              <Text selectable style={heading}>{plan.goal}</Text>
-              <Text style={ink}>Dependency order</Text>
-              {review.ordered.map(s => (
-                <View key={s.id} style={{ borderLeftWidth: 4, borderColor: c.accent, paddingLeft: 12, gap: 4 }}>
-                  <Text style={heading}>Step {s.id} · {s.title}</Text>
-                  <Text style={ink}>{s.after.length ? "After " + s.after.map(id => "step " + id).join(", ") : "No prerequisites"}</Text>
-                  <Text style={ink}>Practice · {s.practice || "Default workspace practice"}</Text>
-                  {fields.slice(1).map(([key, label]) => (
-                    <Text key={key} selectable style={ink}>{label} · {s[key].trim() || "Unknown"}</Text>
-                  ))}
-                </View>
+              <View style={{ ...row, justifyContent: "space-between" }}>
+                <Text selectable style={{ ...heading, fontSize: 21, lineHeight: 27, flexShrink: 1 }}>{plan.goal}</Text>
+                <Button label="Edit plan" action={() => { check(false); save(revise(plan, {})); }} />
+              </View>
+              <Text style={{ color: c.foregroundMuted, fontWeight: "700" }}>Dependency order</Text>
+              {review.errors.map(issue => (
+                <Text key={issue} accessibilityRole="alert" style={ink}>{issue}</Text>
               ))}
-              <Button label="Edit plan" action={() => { check(false); save(revise(plan, {})); }} />
+              {review.ordered.map(s => {
+                const missing = fields.filter(([key]) => !s[key].trim()).map(([,label]) => label.toLowerCase());
+                const target = [s.role, s.provider, s.model, s.workspace].filter(value => value.trim()).join(" · ");
+                const column = { flexGrow: 1, flexBasis: 250, minWidth: 0, gap: 5 };
+                return (
+                  <View key={s.id} style={{
+                    borderTopWidth: 1, borderColor: c.border, paddingVertical: 12,
+                    flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 16,
+                  }}>
+                    <View style={column}>
+                      <View style={row}>
+                        <Text style={{ backgroundColor: "#162338", color: "#83f1ca",
+                          fontWeight: "700", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}>
+                          Step {s.id}
+                        </Text>
+                        {!!s.boardKey && <Text style={{ ...ink, fontWeight: "600" }}>{s.boardKey}</Text>}
+                      </View>
+                      <Text accessibilityRole="header" style={heading}>{s.title}</Text>
+                      <Text style={{ color: c.foregroundMuted }}>{s.after.length
+                        ? "After " + s.after.map(id => "step " + id).join(", ") : "No prerequisites"}</Text>
+                    </View>
+                    <View style={column}>
+                      <Text style={{ ...ink, fontWeight: "700" }}>Owner · {s.owner}</Text>
+                      {!!s.reviewer && <Text style={ink}>Reviewer · {s.reviewer}</Text>}
+                      {!!target && <Text style={ink}>{target}</Text>}
+                      {!!s.skills && <Text style={ink}>Skills · {s.skills}</Text>}
+                      {!!missing.length && (
+                        <Text style={{ color: c.foregroundMuted, lineHeight: 19 }}>Unknown · {missing.join(", ")}</Text>
+                      )}
+                    </View>
+                    <View style={column}>
+                      <Text style={{ ...ink, fontWeight: "700" }}>Acceptance check</Text>
+                      <Text selectable style={ink}>{s.acceptance}</Text>
+                      <Text style={{ color: c.foregroundMuted, lineHeight: 19 }}>
+                        {s.practice || "Default workspace practice"}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
             </>
           ) : (
             <>
@@ -100,7 +137,13 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
                 )}
               </View>
               <Text style={ink}>Each step needs a title, owner and acceptance check. Other blanks appear as unknown.</Text>
-              {fields.map(([key, label]) => field(label, step[key], text => patch({ [key]: text })))}
+              <View style={{ ...row, alignItems: "flex-start", gap: 12 }}>
+                {fields.map(([key, label]) => (
+                  <View key={key} style={{ flexGrow: 1, flexBasis: 290, minWidth: 0 }}>
+                    {field(label, step[key], text => patch({ [key]: text }))}
+                  </View>
+                ))}
+              </View>
               <Text style={ink}>
                 To include this step in a preview, enter an existing task key and open that task after confirmation. Use the same workspace, role, provider and model when assigning.
               </Text>
@@ -113,6 +156,10 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
                 ))}
               </View>
               {field("Practice instructions", step.practice, practice => patch({ practice }))}
+              {step.after.some(id => !plan.steps.some(s => s.id === id)) && (
+                <Button label="Clear missing prerequisites" action={() =>
+                  patch({ after: step.after.filter(id => plan.steps.some(s => s.id === id)) })} />
+              )}
               {plan.steps.length > 1 && (
                 <>
                   <Text style={heading}>What must finish first?</Text>
@@ -124,10 +171,17 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
                     })}
                   </View>
                   {plan.steps.some(s => s.after.includes(step.id)) ? (
-                    <Text style={ink}>Remove dependencies on this step before deleting it.</Text>
+                    <View style={{ gap: 6 }}>
+                      <Text style={ink}>To remove step {step.id}, clear its prerequisite on the dependent steps first.</Text>
+                      <View style={row}>
+                        {plan.steps.filter(s => s.after.includes(step.id)).map(s => (
+                          <Button key={s.id} label={"Go to step " + s.id} action={() => choose(s.id)} />
+                        ))}
+                      </View>
+                    </View>
                   ) : (
                     <Button label={"Remove step " + step.id} action={() => {
-                      const steps = plan.steps.filter(s => s.id !== step.id);
+                      const steps = plan.steps.filter(s => s !== step);
                       choose(steps[0].id);
                       save(revise(plan, { steps }));
                     }} />
