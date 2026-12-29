@@ -4,6 +4,8 @@ Approved 29 December 2026 in the Paseo Team lead conversation. TEAM-2 owns this 
 
 ## Decision
 
+On 29 December 2026 the operator confirmed the feature freeze and the three-project evaluation after stabilization. No project has been selected or authorized to start.
+
 Keep native Paseo as the execution environment and Paseo Tasks as the authoritative record. Team Kit provides optional visibility, coordination and review. Keep the current design. Finish essentials, freeze features, then evaluate on three real projects selected by the operator. A Team Kit failure must leave a usable native workflow. The operator chooses product direction and approves significant changes. The lead plans, integrates and verifies.
 
 This internal target takes precedence over further feature work in [the public roadmap](ROADMAP.md). Preserve the ten original milestones and their evidence. Six were locally verified at baseline afe9056. No automatic milestone credit, public release or production certification follows from this decision.

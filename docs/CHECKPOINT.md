@@ -21,6 +21,8 @@ Installed code **7020ffe** on local main, including the earlier redesign. The ch
 
 ## Resume safely
 
+The operator confirmed the operating model on 29 December 2026. Native Paseo runs the work, Tasks holds the record and Team Kit supports coordination. Evaluation progress is 0 of 3 projects. Wait for the operator to select and authorize the first project.
+
 - Preserve the one approved test. TEAM-6 and TEAM-7 each have one linked session. Codex Second triggered the Grok reviewer in the earlier handler test. The host could not verify Grok background work. Keep that checkout reserved even when idle. Do not replay, clear receipts, resume workers or infer closure.
 - For a future separately authorized review, use the installed code including changes since 8a8b8a9. Verify the failed review thread first. Check critical findings before widening use. No unattended operation or release recommendation.
 - Keep board-wide starts off. New projects require the operator's direction and verified free workspaces. Capture the three-project measurements in the approved plan when work begins.
