@@ -160,3 +160,13 @@ export const startAssignment = defineRpc({
     state: z.enum(["linked", "unconfirmed", "status_pending"]),
   }),
 });
+
+export const checkoutStatus = defineRpc({
+  name: "team.board.checkout",
+  input: z.strictObject({
+    projectId,
+    workspaceId: projectId,
+    directory: text(4096).min(1),
+  }),
+  output: z.enum(["available", "reserved", "unknown"]),
+});

@@ -11,3 +11,9 @@
 - **Host offline** means Team Kit cannot reach the host.
 - **Workspace unavailable** means the requested workspace is missing or inaccessible.
 - **Read-only board** means you can view the board but cannot edit it here.
+
+## Checkout reserved
+
+A preview checks whether another Team Kit assignment owns this checkout. Every role can write, including a reviewer. Use an independent worktree for parallel work. For sequential work, confirm delivery and close the previous session in Paseo after its background work finishes. Cancel the preview and open it again to refresh the check.
+
+A board move, idle session or missing reply keeps the reservation. If a launch was interrupted, inspect the original workspace and task. Link only a confirmed matching thread. Leave uncertain deliveries on hold. If the owner cannot be verified, ask the host operator to investigate before retrying.

@@ -2,9 +2,9 @@ import { execFile, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { assignment } from "../shared/flow";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, open, unlink } from "node:fs/promises";
+import { mkdir, readFile, open, unlink, rmdir, realpath, stat, lstat } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { dirname, join, resolve as absolute } from "node:path";
+import { dirname, join, isAbsolute, resolve as absolute } from "node:path";
 import { promisify } from "node:util";
 import type {
   PluginHandlerContext,
@@ -12,6 +12,7 @@ import type {
 } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import {
+  checkoutStatus,
   startAssignment,
   sessionMetrics,
   capacity,
@@ -217,6 +218,67 @@ export function registerBoard(
     return data;
   }
 
+  type Host = PluginHandlerContext["paseo"];
+  type Target = { workspaceId: string; projectId: string; directory: string };
+
+  // Resolve on the host. A linked worktree has its own .git file.
+  async function checkout(paseo: Host, q: Target) {
+    const space = paseo.workspaces.ref(q.workspaceId);
+    await space.refresh();
+    const w = space.current();
+    if (!w || w.id !== q.workspaceId || w.projectId !== q.projectId ||
+        w.background || w.archivingAt || space.directory !== q.directory ||
+        !isAbsolute(q.directory)) throw Error();
+    const path = await realpath(q.directory);
+    let root = path;
+    for (let dir = path; ; dir = dirname(dir)) {
+      try {
+        await lstat(join(dir, ".git"));
+        root = dir;
+        break;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      }
+      if (dirname(dir) === dir) break;
+    }
+    const identity = await stat(root, { bigint: true });
+    if (!identity.isDirectory()) throw Error();
+    const owner = join(receiptDir, "writer-" + identity.dev + "-" + identity.ino);
+    return { space, path, owner };
+  }
+
+  async function available(paseo: Host, owner: string) {
+    let raw: string;
+    try {
+      raw = await readFile(owner, "utf8");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return true;
+      throw e;
+    }
+    const prior = z.object({
+      threadId: z.string().uuid(),
+      workspaceId: z.string().min(1),
+      taskId: z.string().min(1),
+    }).parse(JSON.parse(raw));
+    if (await pending(prior.taskId)) return false;
+    const agent = paseo.agents.ref(prior.threadId);
+    await agent.refresh();
+    const a = agent.current();
+    return !!a && a.id === prior.threadId && a.workspaceId === prior.workspaceId &&
+      a.status === "closed" && a.backgroundWork?.count === 0;
+  }
+
+  server.handle(checkoutStatus, async (input, { paseo }) => {
+    try {
+      const q = checkoutStatus.input.parse(input);
+      const { owner } = await checkout(paseo, q);
+      if (existsSync(owner + ".lock")) return "reserved" as const;
+      return await available(paseo, owner) ? "available" as const : "reserved" as const;
+    } catch {
+      return "unknown" as const;
+    }
+  });
+
   async function verifiedAgent(
     paseo: PluginHandlerContext["paseo"],
     projectId: string,
@@ -289,18 +351,8 @@ export function registerBoard(
       const q = startAssignment.input.parse(input);
       return exclusive(q.task.key, async () => {
         const project = await resolve(q.projectId, true);
-        const space = paseo.workspaces.ref(q.workspaceId);
-        await space.refresh();
-        const w = space.current();
-        if (
-          !w ||
-          w.id !== q.workspaceId ||
-          w.projectId !== q.projectId ||
-          w.background ||
-          w.archivingAt ||
-          space.directory !== q.directory
-        )
-          throw Error();
+        const target = await checkout(paseo, q);
+        const { owner } = target;
         const data = await lookup(project, q.task.key);
         const t = data.task;
         if (
@@ -317,12 +369,43 @@ export function registerBoard(
         if (spec.prompt !== q.preview) throw Error();
         const threadId = randomUUID();
         await mkdir(receiptDir, { recursive: true, mode: 0o700 });
-        const fd = await open(file(t.id), "wx", 0o600);
+        // Serialize check and replacement even across plugin instances.
+        // Leave the durable owner in place after attachment or a lost reply.
+        const guard = owner + ".lock";
+        await mkdir(guard, { mode: 0o700 });
+        let space;
         try {
-          await fd.writeFile(threadId);
-          await fd.sync();
+          if (!(await available(paseo, owner))) throw Error();
+          const board = await resolve(q.projectId, true);
+          if (board.id !== project.id) throw Error();
+          const latest = await lookup(board, t.key);
+          if (latest.task.id !== t.id || latest.task.updatedAt !== t.updatedAt ||
+              latest.task.status !== t.status || latest.task.idea ||
+              latest.taskThreads?.length !== 0 ||
+              assignment(latest.task, q.provider, q.model, q.role).prompt !== q.preview)
+            throw Error();
+          const fresh = await checkout(paseo, q);
+          if (fresh.owner !== owner || fresh.path !== target.path) throw Error();
+          space = fresh.space;
+          const fd = await open(file(t.id), "wx", 0o600);
+          try {
+            await fd.writeFile(threadId);
+            await fd.sync();
+          } finally {
+            await fd.close();
+          }
+          const claim = await open(owner, "w", 0o600);
+          try {
+            await claim.writeFile(JSON.stringify({
+              threadId, workspaceId: q.workspaceId, projectId: q.projectId,
+              taskId: t.id, key: t.key, revision: t.updatedAt, role: q.role,
+            }));
+            await claim.sync();
+          } finally {
+            await claim.close();
+          }
         } finally {
-          await fd.close();
+          await rmdir(guard);
         }
         let linked = false;
         try {

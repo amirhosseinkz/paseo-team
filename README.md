@@ -82,3 +82,9 @@ Expand a project to compare activity, then enter a workspace. In the office, cho
 Choose **New task** or start from a brief on an empty board. Discover, Design, Build, Verify, Launch and Maintain each fill in an editable goal. Add your product details before saving. Launch drafts a readiness review and rollback plan. Select a role, provider and model and review the full prompt. Roles guide the agent through instructions and do not enforce permissions.
 
 Only **Start assignment** requests a session. Team Kit checks the reviewed task and workspace again on the host. A pending receipt under `~/.local/state/paseo-team-kit/starts` blocks another Team Kit start for that task until attachment is confirmed. If delivery is uncertain, inspect the original workspace and Tasks. Link the matching thread if present. Leave unresolved deliveries on hold. This safeguard cannot prevent independent launches outside Team Kit.
+
+### Checkout ownership
+
+New Team Kit starts reserve the host directory by filesystem identity. For Git checkouts, subdirectories share the nearest worktree root. Other directories use their own identity. The host checks the reservation again on Start. A new assignment can reuse a claimed checkout only after attachment is confirmed and the previous session reports closed with no background work. A crash during reservation can leave a guard in place requiring operator review.
+
+Check for sessions launched before this upgrade or outside Team Kit separately. Team Kit cannot prevent an independent launch or someone reopening a closed thread. See [checkout recovery](docs/HELP.md#checkout-reserved).

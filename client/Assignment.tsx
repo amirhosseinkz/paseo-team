@@ -7,7 +7,7 @@ import {
   type PluginScreenProps,
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
-import { startAssignment, boardShow, type BoardTask } from "../shared/board";
+import { checkoutStatus, startAssignment, boardShow, type BoardTask } from "../shared/board";
 import { assignment, availableProviders, roles, type Role } from "../shared/flow";
 
 type Props = Pick<PluginScreenProps, "host" | "theme"> & {
@@ -59,6 +59,7 @@ function Picker({
   cwd,
 }: Props & { projectId: string; cwd: string }) {
   const paseo = usePaseo();
+  const inspect = useRpc(checkoutStatus);
   const show = useRpc(boardShow),
     launch = useRpc(startAssignment);
   const [providers, setProviders] = useState<
@@ -69,6 +70,15 @@ function Picker({
   const [role, setRole] = useState<Role>("builder");
   const [model, selectModel] = useState("");
   const [preview, setPreview] = useState<ReturnType<typeof assignment>>();
+  const [checkout, setCheckout] = useState<"available" | "reserved" | "unknown" | "checking">("checking");
+  useEffect(() => {
+    if (!preview) return;
+    let current = true;
+    void inspect({ projectId, workspaceId: space.id, directory: cwd })
+      .then(result => { if (current) setCheckout(result); })
+      .catch(() => { if (current) setCheckout("unknown"); });
+    return () => { current = false; };
+  }, [preview, projectId, space.id, cwd]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
@@ -115,7 +125,7 @@ function Picker({
   }, [paseo, cwd, revision]);
 
   async function start() {
-    if (!preview || !active.current || locked.current) return;
+    if (!preview || checkout !== "available" || !active.current || locked.current) return;
     locked.current = true;
     setBusy(true);
     setMessage("Checking task…");
@@ -278,6 +288,7 @@ function Picker({
         !preview &&
         button("Preview assignment", () => {
           setMessage("");
+          setCheckout("checking");
           setPreview(assignment(task, provider, model, role));
         })}
       {preview && (
@@ -298,7 +309,14 @@ function Picker({
               In progress. Provider charges may apply.
             </Text>
             {button("Cancel", () => setPreview(undefined))}
-            {button("Start assignment", start, true)}
+            {checkout === "available" ? button("Start assignment", start, true) : (
+              <Text accessibilityLiveRegion="polite" style={ink}>
+                {checkout === "checking" ? "Checking checkout…" :
+                  checkout === "reserved" ?
+                    "Checkout reserved. Check the original session in Paseo or choose a separate worktree." :
+                    "Cannot verify checkout ownership. Check the workspace and preview again."}
+              </Text>
+            )}
           </View>
         </>
       )}

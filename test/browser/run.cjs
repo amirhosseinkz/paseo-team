@@ -1139,6 +1139,17 @@ async function checkPicker(browser, width) {
       await click("Reviewer");
       await click("demo");
       await click("Model M");
+      if (width === 390) {
+        for (const state of ["reserved", "unknown"]) {
+          await p.evaluate(s => { window.checkoutState = s; }, state);
+          await click("Preview assignment");
+          await p.getByText(state === "reserved" ? /Checkout reserved/ : /Cannot verify checkout/).waitFor();
+          assert.equal(await p.getByText("Start assignment").count(), 0);
+          assert.equal(await p.evaluate(() => window.started), 0);
+          await click("Cancel");
+        }
+        await p.evaluate(() => { window.checkoutState = "available"; });
+      }
       await click("Preview assignment");
       assert.equal(await p.evaluate(() => window.started), 0);
       if (width === 320) {

@@ -150,6 +150,8 @@ export const useRpc = (rpc) => async (q) => {
   if (["create", "comment", "update", "attach", "start"].includes(method))
     window.writes.push(method);
   switch (method) {
+    case "checkout":
+      return window.checkoutState || "available";
     case "start":
       window.started++;
       window.linked = "new";
