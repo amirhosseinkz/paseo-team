@@ -54,6 +54,28 @@ function verify(stage, revision) {
     env: testEnv });
   const passed = Number(output.match(/\bpass (\d+)/)?.[1]);
   assert.ok(passed > 0 && /\bfail 0\b/.test(output), "Missing passing test summary");
+  execFileSync(process.execPath, [path.join(__dirname, "rehearse-state.cjs"), root, stage],
+    { cwd: active, env: testEnv, stdio: "inherit" });
+  if (stage === "upgrade") {
+    const manifest = JSON.parse(fs.readFileSync(path.join(active, "paseo-plugin.json")));
+    const pkg = JSON.parse(fs.readFileSync(path.join(active, "package.json")));
+    assert.equal(pkg.name, manifest.id);
+    assert.equal(manifest.requirements.paseo, ">=" + pkg.devDependencies["@getpaseo/plugin"]);
+    const [archive] = JSON.parse(execFileSync("npm", [
+      "pack", "--ignore-scripts", "--offline", "--cache", path.join(root, "cache"), "--json", "--pack-destination", root,
+    ], { cwd: active, env: testEnv, encoding: "utf8" }));
+    const expected = archived.filter(name =>
+      /^(client|shared|server)\/[a-zA-Z0-9_-]+\.tsx?$/.test(name) ||
+      ["package.json", "paseo-plugin.json", "index.client.tsx", "index.server.ts", "README.md", "OVERVIEW.md"].includes(name));
+    assert.deepEqual(archive.files.map(f => f.path).sort(), expected.sort());
+    const unpacked = path.join(root, "unpacked");
+    fs.mkdirSync(unpacked);
+    execFileSync("tar", ["-xzf", path.join(root, archive.filename), "-C", unpacked]);
+    for (const name of expected)
+      assert.ok(fs.readFileSync(path.join(unpacked, "package", name)).equals(
+        fs.readFileSync(path.join(active, name))), "Packaged content mismatch at " + name);
+    console.log(expected.length, "package files verified against source", manifest.requirements.paseo);
+  }
   results.push({ stage, revision, passed });
   console.log(stage, revision, passed, "tests passed");
 }

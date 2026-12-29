@@ -10,6 +10,8 @@ Choose a workspace, see what needs review, and send one task to a provider confi
 
 ## Install
 
+The command below installs the older published tag. The planning, recovery and evidence features described here require the reviewed development checkout.
+
 Use Paseo 0.22 or later on the host and client. This release targets macOS and Linux hosts with Node.js and the Paseo Tasks plugin. The Tasks adapter was tested with Tasks 0.5.1 on macOS. Review plugins before installing them. They run with access to the daemon machine.
 
 ```sh
@@ -59,9 +61,9 @@ Use **Expand** or **Collapse** on a parent to explore one branch, or **Expand al
 
 ### Prepare a handoff
 
-Open an editable task and choose **Prepare handoff** under **Evidence & handoff**. Read-only boards and proposals awaiting approval block posting. Post or discard any existing note first. The draft uses the current task key. Summarize its goal in your own words, record the previous writer’s state, cite verified evidence, list blockers and identify the next owner and first action. Write “unknown” where necessary. Confirm that the previous writer has stopped and check the files and task history before anyone takes over.
+Open an editable task and choose **Prepare handoff** under **Evidence & handoff**. Read-only boards and proposals awaiting approval block posting. Post or discard any existing note first. The draft uses the current task key. Summarize its goal in your own words, record the previous writer’s state, cite verified evidence, list unfinished work and blockers and identify the next owner and first action. Write “unknown” where necessary. Confirm that the previous writer has stopped and check the files and task history before anyone takes over.
 
-Choose **Review handoff** to read the exact comment. Use **Edit handoff** for corrections. Only **Post** sends it. Posting leaves the task status and sessions unchanged. The complete note must fit within 2,000 characters. Keep secrets and private evidence out of every field. The credential check detects only common patterns.
+Choose **Review handoff** to read the exact comment. Use **Edit handoff** for corrections. Use **Post** for a checkpoint or **Approve and record handoff** for an explicitly reviewed transfer. Posting leaves the task status and sessions unchanged. The complete note must fit within 2,000 characters. Keep secrets and private evidence out of every field. The credential check detects only common patterns.
 
 If the task changes while you write, choose **Reload updated task**. It reloads the same task, keeps your answers and clears the previous review. Check the updated goal before choosing **Review handoff** again.
 
@@ -96,3 +98,7 @@ For accessibility regression checks, make `axe-core` available alongside the bro
 From a reviewed checkout, run `node test/rehearse.cjs`. The rehearsal uses the committed HEAD and the local `v1.0.0` tag. To choose another reviewed base, pass its commit ID as the first argument. The script runs both revisions' tests and may download locked npm dependencies. It skips dependency install scripts.
 
 The rehearsal stages fresh copies in a temporary directory, compares the full source inventory and bytes against Git, runs typecheck and tests, switches to the candidate, then restores and verifies the baseline. It does not reload the installed plugin, publish a package, exercise native sessions or change the real board. A passing result covers the isolated source upgrade and rollback only.
+
+Use `node test/rehearse.cjs d970f24` to compare with a local revision that supports checkout reservations. The rehearsal checks synthetic receipt files across all three stages, exercises the pending-start guard when available and compares the packed runtime inventory against the committed source. The original v1.0.0 baseline lacks the assignment API. A preserved file alone does not prove an older version enforces the hold.
+
+See the [release checklist](docs/RELEASE.md) for draft protection, compatibility limits, rollback and maintenance. See [release decisions](docs/HELP.md#record-a-release-decision) for the separate operator action that records supported scope in Tasks.

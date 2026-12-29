@@ -16,9 +16,9 @@ Each cell represents one verified milestone. The count tracks tested batches on 
 | M5 · Ownership and checkout isolation | Prevent two writers from editing the same checkout. | Concurrent claims and shared-path tests block the second writer. Independent checkouts remain usable. | Host reservations and preview checks passed with two plugin instances, aliases and independent worktrees. Scoped owner display and interrupted claim checks passed. Verify native recovery. |
 | M6 · Planning and team practices | Turn a goal into reviewable assignments with owners and dependencies. | A sample plan identifies blocked work, review responsibility and explicit start decisions. | Session-local editor and dependency validation implemented. Linked steps and editable practices flow into manual preview. Verify live host behavior before release. |
 | M7 · Capacity and recovery | Resume safely when a writer stalls or reaches a limit. | Missing usage is shown as unknown. A recovery drill preserves the checkpoint and holds uncertain delivery. | Host capacity, quota, expiration and reconnect checks added. Synthetic transfer checks cover closed, open, missing and resumed writers, background work and lost replies. Live recovery remains open. |
-| M8 · Evidence and shipping | Review exactly what changed before approving a release. | Link checks to a revision, reject stale approval and rehearse rollback. | Local review checks linked identities and committed revision. Rehearsed isolated source upgrade and rollback. Sign-off and release decisions remain open. |
+| M8 · Evidence and shipping | Review exactly what changed before approving a release. | Link checks to a revision, reject stale approval and rehearse rollback. | Local review checks linked identities and committed revision. Rehearsed isolated source upgrade and rollback. Decision workflow tested with fixtures. Real sign-off and release approval remain open. |
 | M9 · Live reliability and privacy | Keep project boundaries and private data intact during failures. | Approved live checks cover disconnects, denied access, duplicate replies and redacted output. | Live starts are off. Continue isolated checks. |
-| M10 · Release and maintenance | Keep upgrades reversible and support ownership clear. | Record release approval, clean install, upgrade and rollback results, and a maintenance owner. | Verify the release checklist on a supported host. |
+| M10 · Release and maintenance | Keep upgrades reversible and support ownership clear. | Record release approval, clean install, upgrade and rollback results, and a maintenance owner. | The isolated d970f24 → 59d7fce → d970f24 run passed 51, 53 and 51 tests. All 26 package files matched. Check the [release checklist](RELEASE.md) on a supported host. |
 
 ## Local batches
 
@@ -29,10 +29,14 @@ Each cell represents one verified milestone. The count tracks tested batches on 
 | `75150cf`, `1ccf78b` | Plan review, dependency validation, manual assignment preview and host revalidation |
 | `136f632`, `dcdb108` | Expiring host quota reports, revision checks and inbox note filtering |
 | `92c8078` | Handoff transfer preflight and recovery after a lost reply and plugin restart |
+| `de8a47a`, `a55267b` | Isolated source rehearsal and revision-bound evidence checks |
+| `591dd78`, `d970f24` | Responsive plan review, step navigation and keyboard focus |
+| `8589323`, `feb6f94` | Exact pending link recovery, isolated graph tests, host note screening and revision-bound checkpoints |
+| `59d7fce` | Manual decision preview, reviewer and scope validation, restart recovery and maintenance details |
 
 ## Verification and handoff
 
-Local revision `92c8078` passed `npm run typecheck`, all 48 tests in `npm test` and the [synthetic browser checks](../README.md#browser-regression-checks) at 320, 390, 1024 and 1180 pixels. Browser fixtures use simulated tasks and sessions. Count a new cell only after the batch passes its checks and its reviewed revision lands on main.
+Local revision `59d7fce` passed `npm run typecheck`, all 53 tests in `npm test` and the [synthetic browser checks](../README.md#browser-regression-checks) at 320, 390, 1024 and 1180 pixels. Browser fixtures use simulated tasks and sessions. Count a new cell only after the batch passes its checks and its reviewed revision lands on main.
 
 1. **Before writing**, check the task history, existing thread, assigned owner and checkout. Agree on the goal and files.
 2. **Before handing off**, record the revision, files, checks, blockers and next action on the task. Keep secrets and private evidence out of the note. Use [Prepare handoff](../README.md#prepare-a-handoff) and review the comment before posting.
