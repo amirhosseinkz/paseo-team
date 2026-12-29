@@ -56,10 +56,10 @@ Track A changes to shared contracts include consumer updates and tests in the sa
 | M2 | Verified delivery at `0eef59a`, hardening in M9.A6 | Task map and structured handoff draft are correct, accessible and safe under task change, lost replies and blocked boards. Production acceptance remains in M9. | M1 | A, B, C, D |
 | M3 | Verified in synthetic browser tests | Read-only current-host cross-project permission and error inbox opens exact affected threads without writes or starts. Quota, cross-host and ownership enhancements are separate. | M1, M2 | A, B, C, D |
 | M4 | In progress | First-run onboarding and accessible design make the core workflow usable without graphics across supported clients | M1 | B, C, D |
-| M5 | Planned | Ownership and checkout isolation prevent conflicting writers, duplicate Team Kit starts and unauthorized writes | M2 | A, B, C, D |
-| M6 | Planned | Planning and reusable team practices turn goals into editable plans and prompt-ready practices without automatic starts | M2, M5 | A, B, C, D |
-| M7 | Planned | Capacity and recovery show reported limits and preserve work through offline, quota and uncertain delivery states | M2, M3, M5, M6 | A, B, C, D |
-| M8 | Planned | Evidence, independent supervisor review, shipping approval and maintenance follow-through complete the delivery loop | M2, M5, M6, M7 | A, B, C, D |
+| M5 | In progress | Ownership and checkout isolation prevent conflicting writers, duplicate Team Kit starts and unauthorized writes | M2 | A, B, C, D |
+| M6 | In progress | Planning and reusable team practices turn goals into editable plans and prompt-ready practices without automatic starts | M2, M5 | A, B, C, D |
+| M7 | In progress | Capacity and recovery show reported limits and preserve work through offline, quota and uncertain delivery states | M2, M3, M5, M6 | A, B, C, D |
+| M8 | In progress | Evidence, independent supervisor review, shipping approval and maintenance follow-through complete the delivery loop | M2, M5, M6, M7 | A, B, C, D |
 | M9 | Production verification | Live reliability, privacy, accessibility and recovery plus M1 and M2 hardening are verified on supported real hosts and clients | M1 through M8 | A, B, C, D |
 | M10 | Release and maintenance | Versioned release, upgrade and rollback, release records and maintenance keep proven behavior dependable | M9 | A, B, C, D |
 

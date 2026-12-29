@@ -90,3 +90,9 @@ New Team Kit starts reserve the host directory by filesystem identity. For Git c
 Check for sessions launched before this upgrade or outside Team Kit separately. Team Kit cannot prevent an independent launch or someone reopening a closed thread. See [checkout recovery](docs/HELP.md#checkout-reserved).
 
 For accessibility regression checks, make `axe-core` available alongside the browser dependencies and run `TEAM_AXE=1 node test/browser/run.cjs`. Tested with axe-core 4.14.1. The checks cover the project chooser, dashboard and assignment preview using simulated data. The width matrix uses dark colors at 320 and 1024 pixels and light colors at 390 and 1180 pixels. The run fails on reported WCAG 2.0 and 2.1 A/AA violations. Manual screen reader verification remains separate.
+
+## Local upgrade rehearsal
+
+From a reviewed checkout, run `node test/rehearse.cjs`. The rehearsal uses the committed HEAD and the local `v1.0.0` tag. To choose another reviewed base, pass its commit ID as the first argument. The script runs both revisions' tests and may download locked npm dependencies. It skips dependency install scripts.
+
+The rehearsal stages fresh copies in a temporary directory, compares the full source inventory and bytes against Git, runs typecheck and tests, switches to the candidate, then restores and verifies the baseline. It does not reload the installed plugin, publish a package, exercise native sessions or change the real board. A passing result covers the isolated source upgrade and rollback only.
