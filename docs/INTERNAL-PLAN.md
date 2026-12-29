@@ -1,5 +1,7 @@
 # Team Kit internal stabilization and freeze
 
+> **Frozen on 29 December 2026.** Team Kit development has stopped. The local plugin is disabled. Use native Paseo and Paseo Tasks for all work. The plans, installation instructions and evaluation below are historical. Do not resume development, reviews or automation without a new explicit request.
+
 Approved 29 December 2026 in the Paseo Team lead conversation. TEAM-2 owns this record. The lead works alone. Budget starts at 08:03 UTC, with a hard ceiling of **12 additional engineering hours**, including validation and handover. Record elapsed work and remaining budget in the [checkpoint](CHECKPOINT.md). No automatic renewal. Stop early when the useful work is complete.
 
 ## Decision

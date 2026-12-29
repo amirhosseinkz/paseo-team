@@ -1,4 +1,7 @@
 # Team Kit for Paseo
+
+> **Frozen on 29 December 2026.** Team Kit development has stopped. The local plugin is disabled. Use native Paseo and Paseo Tasks for all work. The plans, installation instructions and evaluation below are historical. Do not resume development, reviews or automation without a new explicit request.
+
 [Approved internal plan](docs/INTERNAL-PLAN.md) · [Lead checkpoint](docs/CHECKPOINT.md)
 
 

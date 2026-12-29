@@ -1,5 +1,7 @@
 # Team Kit lead checkpoint
 
+> **Frozen on 29 December 2026.** Team Kit development has stopped. The local plugin is disabled. Use native Paseo and Paseo Tasks for all work. The plans, installation instructions and evaluation below are historical. Do not resume development, reviews or automation without a new explicit request.
+
 [Approved plan](INTERNAL-PLAN.md) · [Daily operation and handover](HELP.md#daily-use-and-fallback) · [Release evidence](RELEASE.md) · TEAM-2
 
 **29 December 2026, 08:10 UTC. Local feature freeze.** Codex Second worked solo from 08:03 UTC, about seven minutes of elapsed time in this cycle. About 11 h 53 min of the ceiling is unused. Stop early. No automatic renewal. No new projects, agent launches, extra live plans or publishing.
