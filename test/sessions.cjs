@@ -75,10 +75,8 @@ function render(t, changes = {}, sessions = [session, session]) {
 test("one scoped row opens the original thread", (t) => {
   const { rows, navigation } = render(t);
   assert.equal(rows.length, 1);
-  assert.match(
-    rows[0].props.accessibilityLabel,
-    /Review dashboard changes, Codex · Running/,
-  );
+  assert.match(JSON.stringify(rows[0]), /Review dashboard changes/);
+  assert.match(JSON.stringify(rows[0]), /Codex · Running/);
   assert.doesNotMatch(JSON.stringify(rows), /private/);
   rows[0].props.onPress();
   assert.deepEqual(navigation.openAgent.mock.calls[0].arguments, [

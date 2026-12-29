@@ -230,13 +230,11 @@ function ThreadLink({
   const detail =
     `Host: ${hostLabel} · Agent: ${item.name} · ${item.role} · ` +
     `Agent ID: ${agent.id}`;
-  const label = `${navigation ? "Open thread" : "Thread unavailable"} ${title}, ${summary}, ${detail}`;
   return (
     <Pressable
       accessibilityRole="button"
       disabled={!navigation}
       accessibilityState={{ disabled: !navigation }}
-      accessibilityLabel={label}
       onFocus={() => set(true)}
       onBlur={() => set(false)}
       onPress={() => {
@@ -259,8 +257,7 @@ function ThreadLink({
         numberOfLines={2}
         style={{ color: theme.colors.foreground, fontWeight: "600" }}
       >
-        {title}
-        {navigation ? " ↗" : " · Thread unavailable"}
+        {navigation ? "Open thread" : "Thread unavailable"} {title},
       </Text>
       <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>
         {summary}
@@ -310,9 +307,6 @@ function Entry({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={
-        "Enter " + name + " / " + title + (w.branch ? " / " + w.branch : "")
-      }
       onFocus={() => set(true)}
       onBlur={() => set(false)}
       onPress={() => enter(space.id, projectId)}
@@ -697,7 +691,6 @@ export function Projects({
                   key={name}
                   accessibilityRole="button"
                   accessibilityLabel={name}
-                  accessibilityState={{ selected: on }}
                   aria-pressed={on}
                   onPress={() => choose(name)}
                   style={({ pressed }) => ({

@@ -65,7 +65,6 @@ function SessionRow({
     <Pressable
       accessible
       accessibilityRole={navigation ? "button" : "text"}
-      accessibilityLabel={`${title}, ${details}, last activity ${time}`}
       accessibilityHint={navigation ? "Opens the original thread" : undefined}
       disabled={!navigation}
       onPress={() =>

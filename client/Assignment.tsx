@@ -80,6 +80,7 @@ function Picker({
     return () => { current = false; };
   }, [preview, projectId, space.id, cwd]);
   const [message, setMessage] = useState("");
+  const [focused, setFocused] = useState<string>();
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   const active = useRef(false);
@@ -195,17 +196,27 @@ function Picker({
   function button(
     label: string,
     action: () => void,
-    chosen = false,
+    chosen?: boolean,
     key = label,
   ) {
     return (
       <Pressable
         key={key}
         accessibilityRole="button"
-        accessibilityState={{ selected: chosen, disabled: blocked }}
+        accessibilityState={{ disabled: blocked }}
+        aria-pressed={key === "Start assignment" ? undefined : chosen}
+        onFocus={() => setFocused(key)}
+        onBlur={() => setFocused(undefined)}
         disabled={blocked}
         onPress={action}
         style={{
+          minHeight: 44,
+          minWidth: 44,
+          justifyContent: "center",
+          borderWidth: 2,
+          borderColor: focused === key
+            ? (chosen ? colors.accentForeground : colors.foreground)
+            : "transparent",
           padding: 10,
           borderRadius: 8,
           opacity: blocked ? 0.55 : 1,

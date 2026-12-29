@@ -41,6 +41,26 @@ async function preview(page, width, name, anchor) {
   });
 }
 
+const violations = [];
+async function audit(page, screen) {
+  if (!process.env.TEAM_AXE) return;
+  if (!(await page.evaluate(() => !!window.axe)))
+    await page.addScriptTag({ content: require("axe-core").source });
+  const errors = await page.evaluate(async () => {
+    const report = await window.axe.run(document.querySelector("#root"), {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+    });
+    return report.violations.map(rule => [
+      rule.id, rule.nodes.length,
+      rule.nodes.map(n => [n.html.slice(0, 100), n.failureSummary]),
+    ]);
+  });
+  if (errors.length) {
+    console.error(screen, JSON.stringify(errors));
+    violations.push(screen);
+  }
+}
+
 async function checkMap(page, width) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const expand = button("Expand DEMO-1");
@@ -94,7 +114,7 @@ async function checkHandoff(page, width) {
       "Close",
       "New task",
       "Project workspaces",
-      width < 870 ? "Switch" : "Switch workspace",
+      "Switch workspace",
       "Done",
     ]) {
       assert(await button(target).isDisabled(), target);
@@ -269,7 +289,7 @@ async function checkRestricted(browser, width) {
   await page.addScriptTag({ content: script });
   const button = (name) => page.getByRole("button", { name, exact: true });
   await page.getByText("2 workspaces", { exact: true }).click();
-  await button("Enter Studio / Main / main").click();
+  await button(/Main.*main.*Enter office/).click();
   await page.getByText("Read-only board", { exact: true }).waitFor();
   await button("Task map").click();
   await page.getByText(/Parent DEMO-99 is not on this board/).waitFor();
@@ -422,29 +442,19 @@ async function checkInbox(browser, width) {
   const personalAt = headings.indexOf("Personal");
   assert.ok(projectAt !== -1 && projectAt < otherAt && otherAt < personalAt);
   const studioButton = inbox.getByRole("button", {
-    name: "Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace.",
+    name: "Studio Main 1 permission Open workspace",
     exact: true,
   });
   await studioButton.waitFor();
   const personalButton = inbox.getByRole("button", {
-    name: "Open workspace Personal / Main, 0 permissions, 1 error. Opens the workspace.",
+    name: "Personal Main 1 error Open workspace",
     exact: true,
   });
   await studioButton.focus();
-  await page.waitForFunction(() => {
-    const color = (label) => {
-      const el = document.querySelector(`[aria-label="${label}"]`);
-      return el ? getComputedStyle(el).borderTopColor : "";
-    };
-    return (
-      color(
-        "Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace.",
-      ) !==
-      color(
-        "Open workspace Personal / Main, 0 permissions, 1 error. Opens the workspace.",
-      )
-    );
-  });
+  const studioElement = await studioButton.elementHandle();
+  await page.waitForFunction(([a,b]) =>
+    getComputedStyle(a).borderTopColor !== getComputedStyle(b).borderTopColor,
+    [studioElement, await personalButton.elementHandle()]);
   const focusedColor = await studioButton.evaluate(
     (el) => getComputedStyle(el).borderTopColor,
   );
@@ -453,12 +463,8 @@ async function checkInbox(browser, width) {
   );
   assert.notEqual(focusedColor, idleColor);
   await personalButton.focus();
-  await page.waitForFunction((idle) => {
-    const el = document.querySelector(
-      '[aria-label="Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace."]',
-    );
-    return !!el && getComputedStyle(el).borderTopColor === idle;
-  }, idleColor);
+  await page.waitForFunction(([el, idle]) =>
+    getComputedStyle(el).borderTopColor === idle, [studioElement, idleColor]);
   assert.equal(
     await studioButton.evaluate((el) => getComputedStyle(el).borderTopColor),
     idleColor,
@@ -494,7 +500,7 @@ async function checkInbox(browser, width) {
   assert.equal(restored, failedColor);
   assert.equal(await page.evaluate(() => window.opened.length), openedBefore);
   assert.equal(await page.evaluate(() => window.started), 0);
-  const studioName = await studioButton.getAttribute("aria-label");
+  const studioName = await studioButton.innerText();
   assert.ok(!studioName.includes("Agent ID"));
   assert.ok(!studioName.includes("Confirm changes"));
   assert.equal(
@@ -562,8 +568,8 @@ async function checkInbox(browser, width) {
   await search.fill("no matching workspace");
   await counts.waitFor();
   for (const name of [
-    "Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace.",
-    "Open workspace Personal / Main, 0 permissions, 1 error. Opens the workspace.",
+    "Studio Main 1 permission Open workspace",
+    "Personal Main 1 error Open workspace",
   ])
     await inbox
       .getByRole("button", {
@@ -621,7 +627,7 @@ async function checkInbox(browser, width) {
   assert.equal(await page.evaluate(() => window.opened.length), 2);
   await inbox
     .getByRole("button", {
-      name: "Open workspace Personal / Main, 0 permissions, 1 error. Opens the workspace.",
+      name: "Personal Main 1 error Open workspace",
     })
     .waitFor({ state: "detached" });
   await inbox.getByText("2 permissions · 0 errors", { exact: true }).waitFor();
@@ -668,7 +674,7 @@ async function checkLiveCounts(browser, width) {
   await search.fill("main");
   const original = await search.elementHandle();
   const row = page.getByRole("button", {
-    name: "Enter Studio / Main / main",
+    name: /Main.*main.*Enter office/,
     exact: true,
   });
   const counts = row.getByText("1 running · 1 need attention", { exact: true });
@@ -723,9 +729,9 @@ async function checkPicker(browser, width) {
   await page.addScriptTag({ content: script });
   const button = (name) => page.getByRole("button", { name, exact: true });
   const search = page.getByLabel("Search projects");
-  const main = button("Enter Studio / Main / main");
-  const beta = button("Enter Studio / Staging / beta");
-  const personal = button("Enter Personal / Personal");
+  const main = button(/Main.*main.*Enter office/);
+  const beta = button(/Staging.*beta.*Enter office/);
+  const personal = button(/Personal.*Enter office/);
   const siblings = button("Project workspaces");
   const fits = async () =>
     assert.equal(
@@ -836,7 +842,7 @@ async function checkPicker(browser, width) {
     await single.addScriptTag({ content: script });
     await single.getByText(/requested workspace is unavailable/).waitFor();
     assert.equal(await single.getByText("Team office").count(), 0);
-    await single.getByLabel("Enter Studio / Main / main").click();
+    await single.getByRole("button", { name: /Main.*main.*Enter office/ }).click();
     await single.getByText("Discover ↗", { exact: true }).click();
     assert.match(
       await single
@@ -901,7 +907,7 @@ async function checkPicker(browser, width) {
     await threads.getByRole("button", { name: "Show all", exact: true }).focus();
     const activeName = () =>
       threads.evaluate(
-        () => document.activeElement?.getAttribute("aria-label") ?? "",
+        () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.innerText.replace(/\s+/g, " "),
       );
     await threads.keyboard.press("Tab");
     assert.equal(await activeName(), "Show permissions");
@@ -910,7 +916,7 @@ async function checkPicker(browser, width) {
     await threads.keyboard.press("Tab");
     assert.equal(
       await activeName(),
-      "Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace.",
+      "Studio Main 1 permission Open workspace",
     );
     assert.equal(await threads.evaluate(() => window.opened.length), 0);
     await confirm.focus();
@@ -940,7 +946,7 @@ async function checkPicker(browser, width) {
     });
     await byEnter.addScriptTag({ content: script });
     const studio = byEnter.getByRole("button", {
-      name: "Open workspace Studio / Main, 1 permission, 0 errors. Opens the workspace.",
+      name: "Studio Main 1 permission Open workspace",
       exact: true,
     });
     await studio.waitFor();
@@ -973,7 +979,7 @@ async function checkPicker(browser, width) {
     });
     await bySpace.addScriptTag({ content: script });
     const personal = bySpace.getByRole("button", {
-      name: "Open workspace Personal / Main, 0 permissions, 1 error. Opens the workspace.",
+      name: "Personal Main 1 error Open workspace",
       exact: true,
     });
     await personal.waitFor();
@@ -1033,7 +1039,7 @@ async function checkPicker(browser, width) {
     await firstRun.getByText(/People with host access/).waitFor();
     await firstRun.evaluate(() => { window.boardAccess = "unlinked"; });
     await firstRun.getByLabel("Search projects").fill("main");
-    await keyButton("Enter Studio / Main / main");
+    await keyButton(/Main.*main.*Enter office/);
     await firstRun.getByText("Connect Tasks", { exact: true }).waitFor();
     for (const [access, heading] of [
       ["ambiguous", "Multiple linked boards"],
@@ -1060,6 +1066,14 @@ async function checkPicker(browser, width) {
     await keyButton("Preview assignment");
     await firstRun.getByRole("button", { name: "Start assignment", exact: true }).waitFor();
     assert.deepEqual(await firstRun.evaluate(() => [window.started, window.writes]), [0, []]);
+    const start = firstRun.getByRole("button", { name: "Start assignment", exact: true });
+    const ring = await start.evaluate(el => getComputedStyle(el).borderTopColor);
+    await start.focus();
+    await firstRun.waitForFunction(([el, idle]) =>
+      el === document.activeElement && getComputedStyle(el).borderTopColor !== idle,
+      [await start.elementHandle(), ring]);
+    assert.ok((await start.boundingBox()).height >= 44);
+    await audit(firstRun, "preview");
     await firstRun.close();
     console.log("first-run OK");
     for (const width of [320, 390, 1024, 1180]) {
@@ -1082,16 +1096,18 @@ async function checkPicker(browser, width) {
       const click = async (name) =>
         await p.getByRole("button", { name, exact: true }).first().click();
       await p.getByText("Choose a project").waitFor();
+      await audit(p, "chooser " + width);
       assert.equal(await p.getByText("Team office").count(), 0);
       await p.getByLabel("Search projects").fill("beta");
-      await p.getByLabel("Enter Studio / Staging / beta").waitFor();
+      await p.getByRole("button", { name: /Staging.*beta.*Enter office/ }).waitFor();
       await click("Clear search");
       await p.getByText("2 workspaces").click();
       if (process.env.TEAM_PREVIEW)
         await p.screenshot({
           path: process.env.TEAM_PREVIEW + "/picker" + width + ".png",
         });
-      await click("Enter Studio / Main / main");
+      await click(/Main.*main.*Enter office/);
+      await audit(p, "dashboard " + width);
       await click("New task");
       await click("Launch");
       await p.getByText(/Anyone with board access/).waitFor();
@@ -1218,6 +1234,7 @@ async function checkPicker(browser, width) {
       await p.close();
       console.log(width, "OK");
     }
+    assert.deepEqual(violations, []);
   } finally {
     await browser.close();
   }

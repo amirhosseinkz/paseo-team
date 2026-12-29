@@ -41,7 +41,7 @@ function FilterButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={"Show " + name.toLowerCase()}
-      accessibilityState={{ selected }}
+      aria-pressed={selected}
       onFocus={() => set(true)}
       onBlur={() => set(false)}
       onPress={onPress}
@@ -164,16 +164,6 @@ function AttentionRow({
 }) {
   const c = theme.colors;
   const [focus, set] = useState(false);
-  const label =
-    "Open workspace " +
-    item.projectName +
-    " / " +
-    open.workspace +
-    ", " +
-    phrase(open.permissions, "permission", "permissions") +
-    ", " +
-    phrase(open.errors, "error", "errors") +
-    ". Opens the workspace.";
   const threads = item.threads ?? [];
   return (
     <View
@@ -190,7 +180,6 @@ function AttentionRow({
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={label}
         onFocus={() => set(true)}
         onBlur={() => set(false)}
         onPress={() => enter(open.workspaceId, open.projectId)}
@@ -397,8 +386,6 @@ export function AttentionInbox({
         return (
           <View
             key={group.key}
-            accessibilityRole="list"
-            accessibilityLabel={group.label}
             style={{ gap: 8 }}
           >
             <Text

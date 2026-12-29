@@ -171,11 +171,10 @@ export function Overview({
             <Pressable
               key={status}
               accessibilityRole="button"
-              accessibilityLabel={names[status] + ", " + n + " of " + total}
               accessibilityHint={
-                on ? "Clears the status filter" : "Filters tasks to this status"
+                `${n} of ${total}. ${on ? "Clears the status filter" : "Filters tasks to this status"}`
               }
-              accessibilityState={{ selected: on, disabled }}
+              accessibilityState={{ disabled }} aria-pressed={on}
               disabled={disabled}
               onPress={() => pick(status)}
               onFocus={() => arm(status)}
@@ -253,11 +252,10 @@ export function Overview({
         <Pressable
           key={status}
           accessibilityRole="button"
-          accessibilityLabel={names[status] + ", " + n + " of " + total}
           accessibilityHint={
-            on ? "Clears the status filter" : "Filters tasks to this status"
+            `${n} of ${total}. ${on ? "Clears the status filter" : "Filters tasks to this status"}`
           }
-          accessibilityState={{ selected: on, disabled }}
+          accessibilityState={{ disabled }} aria-pressed={on}
           disabled={disabled}
           onPress={() => pick(status)}
           onFocus={() => arm(status)}

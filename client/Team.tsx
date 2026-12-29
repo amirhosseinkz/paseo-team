@@ -60,7 +60,7 @@ function Button({
   label,
   action,
   expanded,
-  selected = false,
+  selected,
   disabled = false,
   primary = false,
 }: {
@@ -71,13 +71,19 @@ function Button({
   disabled?: boolean;
   primary?: boolean;
 }) {
+  const [focused, setFocused] = useState(false);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected, disabled, expanded }}
+      aria-pressed={selected}
+      accessibilityState={{ disabled, expanded }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       disabled={disabled}
       onPress={action}
       style={({ pressed }) => ({
+        borderWidth: 2,
+        borderColor: focused ? (selected && !primary ? mint : navy) : "transparent",
         opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
         minHeight: 44,
         justifyContent: "center",
@@ -89,7 +95,7 @@ function Button({
     >
       <Text
         style={{
-          color: selected ? "white" : navy,
+          color: selected && !primary ? "white" : navy,
           fontWeight: "600",
           fontSize: 14,
         }}
@@ -1093,6 +1099,7 @@ function Dashboard(
         <Pressable
           key={t.key}
           accessibilityRole="button"
+          aria-pressed={task?.key === t.key}
           disabled={busy || !!note || !!subject || !!goal}
           onPress={() => open(t.key)}
           style={({ pressed }) => ({
@@ -1212,7 +1219,7 @@ function Dashboard(
             />
           )}
           <Button
-            label={wide ? "Switch workspace" : "Switch"}
+            label="Switch workspace"
             disabled={switchLocked}
             action={() => {
               if (!switchLocked && !lock.current) props.change();
@@ -1251,7 +1258,7 @@ function Dashboard(
           </Text>
         )}
         {!online ? (
-          <Text style={muted}>
+          <Text accessibilityRole="alert" style={muted}>
             Host offline. Reconnect to see this workspace.
           </Text>
         ) : (

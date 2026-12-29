@@ -103,6 +103,18 @@ const colors = new Proxy(
     surface1: "#fff",
     surface2: "#e5e9ee",
     border: "#ccd5e0",
+    accent: "#135a97",
+    accentForeground: "#ffffff",
+    ...(window.mode === "dark" ? {
+      foreground: "#f5f8ff",
+      foregroundMuted: "#becade",
+      surface0: "#101926",
+      surface1: "#18283a",
+      surface2: "#243954",
+      border: "#63738a",
+      accent: "#81d8fa",
+      accentForeground: "#102336",
+    } : {}),
   },
   { get: (o, k) => o[k] ?? o.foreground },
 );

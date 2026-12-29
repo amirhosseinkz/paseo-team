@@ -372,7 +372,7 @@ function Desk({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={"Inspect " + title + ", " + state}
+        accessibilityLabel={`${seat + 1} ${a.name} · ${task?.key ?? state}. Inspect ${title}, ${state}`}
         onPress={() => select?.(seat)}
         style={{
           position: "absolute",
@@ -424,7 +424,6 @@ function Desk({
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={title + ", " + state + ", open thread"}
         disabled={!navigation}
         onPress={() =>
           navigation?.openAgent({ serverId: host.id, agentId: agent.id })
