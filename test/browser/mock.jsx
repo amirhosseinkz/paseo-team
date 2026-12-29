@@ -133,6 +133,7 @@ if (window.invalidEdges) {
   tasks[3].parentKey = "DEMO-3";
 }
 window.writes = [];
+window.taskRevision = key => tasks.find(t => t.key === key).updatedAt;
 window.reviseTask = (key) => {
   const i = tasks.findIndex((task) => task.key === key);
   tasks[i] = {

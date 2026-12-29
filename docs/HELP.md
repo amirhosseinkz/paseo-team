@@ -58,7 +58,7 @@ The inbox can show the latest short, plain task note. It omits long or multiline
 
 ## Handoff approval
 
-Use **Prepare handoff** to record the goal, writer status, evidence, blockers and next action. Leave **Next owner for approval** blank to post a checkpoint during an interruption. This does not transfer work.
+Use **Prepare handoff** to record the goal, writer status, evidence, unfinished work, blockers and next action. Each checkpoint includes the reviewed task revision. Enter the tested Git revision in Evidence separately. Leave **Next owner for approval** blank to post a checkpoint during an interruption. This does not transfer work.
 
 To record a successor, inspect the task and files, verify the previous writer has stopped, then enter the next owner and choose **Review handoff**. Team Kit checks that every linked session reports closed with zero background work. Missing session details, open sessions and pending deliveries keep the transfer on hold. Check independent sessions separately in Paseo.
 

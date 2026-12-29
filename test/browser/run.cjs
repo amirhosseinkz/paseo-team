@@ -247,6 +247,7 @@ async function checkHandoff(page, width) {
     [/Summarize the task goal/, "Check task links"],
     [/Who was writing/, "Unconfirmed"],
     [/Which revision/, "Pending inspection"],
+    [/What still needs/, "Verify the mobile layout"],
     [/What remains unknown/, "Waiting for confirmation"],
     [/Who should do what/, "Check the original thread"],
   ];
@@ -322,14 +323,18 @@ async function checkHandoff(page, width) {
   await button("Edit handoff").click();
   await evidence.fill("No checks yet");
   await review.click();
-  const body = [
+  const checkpoint = [
     "DEMO-2 · Handoff",
     "Goal: Check task links",
     "Previous writer: Unconfirmed",
     "Evidence: No checks yet",
+    "Unfinished work: Verify the mobile layout",
     "Blockers: Waiting for confirmation",
     "Next step: Check the original thread",
   ].join("\n");
+  const expectedBody = async () => checkpoint + "\nTask revision · " +
+    await page.evaluate(() => window.taskRevision("DEMO-2"));
+  let body = await expectedBody();
   const draft = page.getByText(body, { exact: true });
   await draft.waitFor();
   await preview(page, width, "handoff", draft);
@@ -361,7 +366,9 @@ async function checkHandoff(page, width) {
     assert.equal(await button("Post").count(), 0);
     assert.equal(await evidence.inputValue(), "No checks yet");
     await review.click();
-    await draft.waitFor();
+    assert.equal(await draft.count(), 0);
+    body = await expectedBody();
+    await page.getByText(body, { exact: true }).waitFor();
   }
   assert.equal(await page.evaluate(() => window.postCalls), 0);
   await page.evaluate((w) => {

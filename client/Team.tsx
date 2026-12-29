@@ -335,6 +335,7 @@ const handoffFields = [
   ["Goal", "Summarize the task goal above in shareable terms", 320],
   ["Previous writer", "Who was writing? Stopped, active or unconfirmed?", 260],
   ["Evidence", "Which revision, files or checks did you verify?", 600],
+  ["Unfinished work", "What still needs to be finished? Enter None if complete.", 300],
   ["Blockers", "What remains unknown or needs approval?", 300],
   ["Next step", "Who should do what next, once safe?", 340],
 ] as const;
@@ -406,8 +407,8 @@ function Dashboard(
   const task = detail?.task;
   const ownerName = answers ? nextOwner.trim() : "";
   const note = answers && task
-    ? handoffBody(task.key, answers) + (ownerName
-      ? "\nTask revision · " + (approvedRevision || task.updatedAt) + "\nApproved next owner · " + ownerName + (submission ? "\nSubmission · " + submission : "")
+    ? handoffBody(task.key, answers) + "\nTask revision · " + (approvedRevision || task.updatedAt) + (ownerName
+      ? "\nApproved next owner · " + ownerName + (submission ? "\nSubmission · " + submission : "")
       : "")
     : plainNote;
   const lock = useRef(false),
@@ -554,6 +555,7 @@ function Dashboard(
   function reviewHandoff() {
     if (!task || !answers || blocked || !ready || lock.current) return;
     if (!ownerName) {
+      verifyRevision(task.updatedAt);
       review(task.updatedAt);
       return;
     }
@@ -608,6 +610,9 @@ function Dashboard(
         return;
       }
       if (fresh.task.updatedAt !== task.updatedAt) {
+        verifyRevision("");
+        setSubmission("");
+        confirmIndependent(false);
         review("");
         await refresh();
         setReceipt("Task changed. Check the latest goal before posting.");
