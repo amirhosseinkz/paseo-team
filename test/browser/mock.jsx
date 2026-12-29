@@ -198,6 +198,8 @@ export const useRpc = (rpc) => async (q) => {
         tasks: window.single ? [] : tasks,
         access: window.readonly ? "readonly" : "write",
       };
+    case "writers":
+      return { state: window.writerState || "unknown", submission: "24eba219-107b-41bc-8ab1-b99febf417ad" };
     case "comment":
       window.postCalls++;
       if (window.dropPost) throw Error("unconfirmed");

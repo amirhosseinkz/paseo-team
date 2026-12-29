@@ -18,6 +18,7 @@ import {
   boardCreate,
   boardUpdate,
   boardComment,
+  writerStatus,
   type BoardStatus,
   type BoardTask,
   type BoardComment,
@@ -246,6 +247,7 @@ function Bound(props: BoundProps) {
       {...props}
       projectId={w.projectId}
       project={w.projectDisplayName || w.name}
+      directory={w.directory}
       workspaceName={[w.title || w.name, w.branch].filter(Boolean).join(" · ")}
     />
   );
@@ -345,6 +347,7 @@ function Dashboard(
     projectId: string;
     project: string;
     workspaceName: string;
+    directory: string;
   },
 ) {
   const { space, projectId, project, workspaceName } = props,
@@ -373,6 +376,7 @@ function Dashboard(
     show = useRpc(boardShow),
     create = useRpc(boardCreate),
     update = useRpc(boardUpdate),
+    checkWriters = useRpc(writerStatus),
     comment = useRpc(boardComment);
   const [sessionsOnly, toggleSessions] = useState(false);
   const [board, set] = useState<Board>(),
@@ -387,12 +391,21 @@ function Dashboard(
     [reviewed, review] = useState(""),
     [unconfirmed, holdPost] = useState(false),
     [receipt, setReceipt] = useState("");
+  const [submission, setSubmission] = useState("");
+  const [independent, confirmIndependent] = useState(false);
+  const [nextOwner, proposeOwner] = useState("");
+  const [approvedRevision, verifyRevision] = useState("");
   const [plainNote, edit] = useState(""),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
     [stamp, time] = useState(0);
   const task = detail?.task;
-  const note = answers && task ? handoffBody(task.key, answers) : plainNote;
+  const ownerName = answers ? nextOwner.trim() : "";
+  const note = answers && task
+    ? handoffBody(task.key, answers) + (ownerName
+      ? "\nTask revision · " + (approvedRevision || task.updatedAt) + "\nApproved next owner · " + ownerName + (submission ? "\nSubmission · " + submission : "")
+      : "")
+    : plainNote;
   const lock = useRef(false),
     seq = useRef(0);
   const request = useRef(list);
@@ -457,6 +470,7 @@ function Dashboard(
       if (latest.task.key !== task.key) throw Error();
       if (answers && !unconfirmed) {
         review("");
+        verifyRevision("");
         setReceipt("Draft kept. Check the latest goal and review again.");
       }
       inspect(latest);
@@ -533,7 +547,36 @@ function Dashboard(
   const ready = !!body && !incomplete && !unsafe && body.length <= 2000;
   const preview = !!answers && reviewed === task?.updatedAt;
 
+  function reviewHandoff() {
+    if (!task || !answers || blocked || !ready || lock.current) return;
+    if (!ownerName) {
+      review(task.updatedAt);
+      return;
+    }
+    void run(async () => {
+      confirmIndependent(false);
+      const { state, submission } = await checkWriters({
+        projectId, key: task.key, updatedAt: task.updatedAt,
+        workspaceId: id, directory: props.directory,
+      });
+      if (state !== "stopped" || !submission) {
+        setReceipt(state === "pending" ? "Handoff held. Delivery is uncertain." :
+          state === "open" ? "Handoff held. A linked session or background job is still open." :
+          "Handoff held. Could not confirm that all linked sessions stopped.");
+        return;
+      }
+      setReceipt("Linked sessions are closed. Verify the files and any independent writers before approval.");
+      setSubmission(submission);
+      verifyRevision(task.updatedAt);
+      review(task.updatedAt);
+    });
+  }
+
   function clearDraft() {
+    setSubmission("");
+    confirmIndependent(false);
+    proposeOwner("");
+    verifyRevision("");
     edit("");
     setAnswers(undefined);
     review("");
@@ -542,7 +585,8 @@ function Dashboard(
   }
 
   function postNote() {
-    if (!task || blocked || !ready || unconfirmed || (answers && !preview))
+    if (!task || blocked || !ready || unconfirmed || (answers && !preview) ||
+        (ownerName && (!independent || !submission || approvedRevision !== task.updatedAt)))
       return;
     void run(async () => {
       const key = task.key;
@@ -566,7 +610,12 @@ function Dashboard(
         return;
       }
       try {
-        await comment({ projectId, key, updatedAt: task.updatedAt, body });
+        await comment({
+          projectId, key, updatedAt: task.updatedAt, body, approvedOwner: ownerName || undefined,
+          approval: ownerName ? {
+            workspaceId: id, directory: props.directory, submission, independentWritersStopped: true,
+          } : undefined,
+        });
       } catch {
         holdPost(true);
         return;
@@ -972,6 +1021,21 @@ function Dashboard(
                   )}
                 </View>
               ))}
+            {!preview && !unconfirmed && (
+              <>
+                <Text style={muted}>
+                  Optional transfer record. Leave this blank to post a checkpoint only.
+                  Naming a new owner requires all linked sessions and background work to have stopped.
+                </Text>
+                {field("Next owner for approval", nextOwner, value => {
+                  proposeOwner(value);
+                  setSubmission("");
+                  verifyRevision("");
+                  review("");
+                  setReceipt("");
+                }, 100, false, blocked)}
+              </>
+            )}
           </>
         )}
         {(preview || unconfirmed) && (
@@ -1021,14 +1085,22 @@ function Dashboard(
             <Button
               label="Review handoff"
               disabled={!ready || blocked}
-              action={() => review(task.updatedAt)}
+              action={reviewHandoff}
             />
           ) : (
             <>
+              {!!ownerName && preview && (
+                <Button
+                  label="I verified independent writers have stopped"
+                  selected={independent}
+                  disabled={blocked}
+                  action={() => confirmIndependent(!independent)}
+                />
+              )}
               <Button
-                label={answers ? "Post" : "Add note"}
+                label={ownerName ? "Approve and record handoff" : answers ? "Post" : "Add note"}
                 primary
-                disabled={!ready || blocked}
+                disabled={!ready || blocked || (!!ownerName && !independent)}
                 action={postNote}
               />
               {preview && (

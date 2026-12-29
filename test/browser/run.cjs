@@ -220,6 +220,25 @@ async function checkHandoff(page, width) {
   await evidence.fill("e".repeat(650));
   assert.equal((await evidence.inputValue()).length, 600);
   await evidence.fill("Pending inspection");
+  const nextOwner = page.getByLabel("Next owner for approval");
+  await nextOwner.fill("Reviewer");
+  for (const state of ["open", "pending", "unknown"]) {
+    await page.evaluate(value => { window.writerState = value; }, state);
+    await review.click();
+    await page.getByText(state === "open" ? /background job is still open/ :
+      state === "pending" ? /Delivery is uncertain/ : /all linked sessions stopped/).waitFor();
+    assert.equal(await button("Approve and record handoff").count(), 0);
+  }
+  await page.evaluate(() => { window.writerState = "stopped"; });
+  await review.click();
+  await button("Approve and record handoff").waitFor();
+  assert(await button("Approve and record handoff").isDisabled());
+  await button("I verified independent writers have stopped").click();
+  assert(await button("Approve and record handoff").isEnabled());
+  await page.getByText(/Approved next owner · Reviewer/).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes), previousWrites);
+  await button("Edit handoff").click();
+  await nextOwner.fill("");
   await review.click();
   await guarded();
   // Reconnect refreshes the board while preserving the open draft.

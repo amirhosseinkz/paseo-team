@@ -53,3 +53,14 @@ Record the last verified revision, checks, unfinished work and next step in the 
 Team Kit checks the reviewed task revision again before moving a task or posting a comment. A stale revision or unapproved proposal blocks the change. Refresh and review the current task before trying again. An uncertain post still requires checking the original history.
 
 The inbox can show the latest short, plain task note. It omits long or multiline notes and filters common path and credential formats. This filter cannot detect every sensitive phrase. Keep private details outside the board.
+
+## Handoff approval
+
+Use **Prepare handoff** to record the goal, writer status, evidence, blockers and next action. Leave **Next owner for approval** blank to post a checkpoint during an interruption. This does not transfer work.
+
+To record a successor, inspect the task and files, verify the previous writer has stopped, then enter the next owner and choose **Review handoff**. Team Kit checks that every linked session reports closed with zero background work. Missing session details, open sessions and pending deliveries keep the transfer on hold. Check independent sessions separately in Paseo.
+
+Review the exact comment and task revision. Confirm that independent writers have stopped before choosing **Approve and record handoff**. The host checks linked writers again. Approval records a board comment only. It never grants permissions, changes a session or starts a worker. If delivery is uncertain, check the original task history before taking another action.
+
+
+Each approval preview receives a one-use submission ID valid for five minutes. The host checks task revision, checkout, thread membership, background work and pending starts. An unresolved post leaves a local receipt even if the screen closes. A matching original comment includes the submission ID. If the receipt remains uncertain, ask the host operator to reconcile the original task history. Never retry by changing the wording.

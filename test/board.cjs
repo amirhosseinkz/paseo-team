@@ -805,3 +805,87 @@ test("the inbox only returns one short plain note with no task or account metada
     });
   }
 });
+
+test("owner approval rechecks every linked writer and never changes a session", async (t) => {
+  const handlers = new Map(), writes = [];
+  const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "team-transfer-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const workspaceId = "w";
+  const threads = [crypto.randomUUID(), crypto.randomUUID()];
+  let lose = false;
+  const taskThreads = threads.map(threadId => ({ threadId, workspaceId, taskId: task.id }));
+  const comments = [];
+  const restart = () => registerBoard({ handle: (rpc, handler) => handlers.set(rpc, handler) }, async ([cmd]) => {
+    if (cmd === "project") return { projects: [project] };
+    if (cmd === "show") return { task, taskThreads, comments };
+    writes.push(cmd);
+    if (lose) throw Error();
+    return { comment: { taskId: task.id } };
+  }, dir);
+  restart();
+  let status = "idle", count = 0, missing = false;
+  const ref = current => ({ refresh: async () => {}, current });
+  const host = { paseo: {
+    workspaces: { ref: () => ({ ...ref(() => ({ id: workspaceId, projectId })), directory: dir }) },
+    agents: { ref: id => ref(() => missing ? null : ({
+      id, workspaceId, status: id === threads[0] ? "closed" : status,
+      backgroundWork: { count },
+    })) },
+  } };
+  const q = { projectId, key, updatedAt: task.updatedAt };
+  let submission = crypto.randomUUID();
+  const check = async () => {
+    const result = await handlers.get(rpc.writerStatus)({ ...q, workspaceId, directory: dir }, host);
+    if (result.submission) submission = result.submission;
+    return result.state;
+  };
+  const post = () => handlers.get(rpc.boardComment)({
+    ...q, approvedOwner: "Reviewer",
+    approval: { workspaceId, directory: dir, submission, independentWritersStopped: true },
+    body: key + " · Handoff\nNext step: Verify\nTask revision · " + task.updatedAt +
+      "\nApproved next owner · Reviewer\nSubmission · " + submission,
+  }, host);
+  assert.equal(await check(), "open");
+  await assert.rejects(post());
+  status = "closed";
+  count = 1;
+  assert.equal(await check(), "open");
+  await assert.rejects(post());
+  count = 0;
+  missing = true;
+  assert.equal(await check(), "unknown");
+  await assert.rejects(post());
+  missing = false;
+  assert.equal(await check(), "stopped");
+  status = "running";
+  await assert.rejects(post());
+  status = "closed";
+  const receipt = path.join(dir, crypto.createHash("sha256").update(task.id).digest("hex"));
+  fs.writeFileSync(receipt, threads[0]);
+  assert.equal(await check(), "pending");
+  await assert.rejects(post());
+  fs.unlinkSync(receipt);
+  assert.deepEqual(writes, []);
+  assert.equal(await check(), "stopped");
+  taskThreads.pop();
+  await assert.rejects(post());
+  assert.equal(await check(), "stopped");
+  assert.deepEqual(await post(), { ok: true });
+  await assert.rejects(post());
+  assert.deepEqual(writes, ["comment"]);
+  lose = true;
+  assert.equal(await check(), "stopped");
+  await assert.rejects(post());
+  assert.equal(await check(), "pending");
+  await assert.rejects(post());
+  restart();
+  assert.equal(await check(), "pending");
+  comments.push({ taskId: task.id, createdAt: task.updatedAt, body: key +
+    " · Handoff\nNext step: Verify\nTask revision · " + task.updatedAt +
+    "\nApproved next owner · Reviewer\nSubmission · " + crypto.randomUUID() });
+  assert.equal(await check(), "pending");
+  comments[0].body = comments[0].body.slice(0, -36) + submission;
+  assert.equal(await check(), "stopped");
+  assert.deepEqual(writes, ["comment", "comment"]);
+});

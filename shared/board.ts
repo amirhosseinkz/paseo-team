@@ -106,9 +106,26 @@ export const inboxNote = defineRpc({
   output: z.strictObject({ key, note: text(120).nullable() }),
 });
 
+const writerReview = z.strictObject({ projectId, key, updatedAt: z.iso.datetime() });
+const writerScope = z.strictObject({ workspaceId: projectId, directory: text(4096).min(1) });
+export const writerStatus = defineRpc({
+  name: "team.board.writers",
+  input: writerReview.extend(writerScope.shape),
+  output: z.strictObject({
+    state: z.enum(["stopped", "open", "pending", "unknown"]),
+    submission: z.string().uuid().optional(),
+  }),
+});
 export const boardComment = defineRpc({
   name: "team.board.comment",
-  input: z.strictObject({ projectId, key, updatedAt: z.iso.datetime(), body }),
+  input: writerReview.extend({
+    body,
+    approval: writerScope.extend({
+      submission: z.string().uuid(),
+      independentWritersStopped: z.literal(true),
+    }).optional(),
+    approvedOwner: text(100).trim().min(1).regex(/^[^\r\n]+$/).optional(),
+  }),
   output: z.strictObject({ ok: z.literal(true) }),
 });
 

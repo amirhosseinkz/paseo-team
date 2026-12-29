@@ -27,6 +27,7 @@ import {
   boardUpdate,
   boardShow,
   boardComment,
+  writerStatus,
   inboxNote,
 } from "../shared/board";
 
@@ -706,13 +707,119 @@ export function registerBoard(
       });
     }),
   );
-  server.handle(boardComment, (input) =>
+  const transferPath = (id: string) => file(id) + ".transfer";
+  const digest = (body: string) => createHash("sha256").update(body).digest("hex");
+  function membership(data: z.infer<typeof detail>) {
+    return JSON.stringify(data.taskThreads?.map(t =>
+      JSON.stringify([t.taskId, t.threadId, t.workspaceId])).sort());
+  }
+  async function checkWriters(
+    paseo: Host, project: Project, data: z.infer<typeof detail>, scope: Target,
+  ): Promise<z.infer<typeof writerStatus.output>["state"]> {
+    const { task, taskThreads } = data;
+    if (task.idea || ["done", "canceled"].includes(task.status)) return "unknown";
+    if (await pending(task.id)) return "pending";
+    if (!taskThreads?.length || taskThreads.length > 50) return "unknown";
+    const { owner } = await checkout(paseo, scope);
+    if (existsSync(owner + ".lock") ||
+        (await reservation(paseo, owner, scope)).state !== "available") return "open";
+    const threads = taskThreads.map(link => {
+      if (link.taskId !== task.id || !link.workspaceId ||
+          !z.string().uuid().safeParse(link.threadId).success) throw Error();
+      const space = paseo.workspaces.ref(link.workspaceId);
+      const thread = paseo.agents.ref(link.threadId);
+      return { link, space, thread };
+    });
+    await Promise.all(threads.flatMap(({ space, thread }) => [space.refresh(), thread.refresh()]));
+    const fresh = await lookup(await resolve(scope.projectId, true), task.key);
+    if (fresh.task.id !== task.id || fresh.task.updatedAt !== task.updatedAt ||
+        fresh.task.idea || fresh.task.status !== task.status ||
+        membership(data) !== membership(fresh) || await pending(task.id)) return "unknown";
+    for (const { link, space, thread } of threads) {
+      const w = space.current(), a = thread.current();
+      if (!w || w.id !== link.workspaceId || w.projectId !== project.linkedBbProjectId ||
+          w.background || w.archivingAt || !a || a.id !== link.threadId ||
+          a.workspaceId !== w.id || a.background ||
+          (a.labels?.task && a.labels.task !== task.key)) return "unknown";
+      if (a.status !== "closed" || a.backgroundWork?.count !== 0) return "open";
+    }
+    return "stopped";
+  }
+  // An unresolved post survives client reload and plugin restart. A matching
+  // comment must include the unique submission ID in the reviewed body.
+  async function heldTransfer(data: z.infer<typeof detail>) {
+    try {
+      const hash = await readFile(transferPath(data.task.id), "utf8");
+      return !data.comments.some(c => c.taskId === data.task.id && digest(c.body.trim()) === hash);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw e;
+    }
+  }
+  const reviews = new Map<string, { key: string; scope: string; revision: string; links: string; at: number }>();
+  server.handle(writerStatus, async (input, { paseo }): Promise<z.infer<typeof writerStatus.output>> => {
+    try {
+      const q = writerStatus.input.parse(input);
+      const project = await resolve(q.projectId, true);
+      const data = await lookup(project, q.key);
+      if (data.task.updatedAt !== q.updatedAt) return { state: "unknown" };
+      if (await heldTransfer(data)) return { state: "pending" };
+      const state = await checkWriters(paseo, project, data, q);
+      if (state !== "stopped") return { state };
+      const submission = randomUUID();
+      for (const [id, r] of reviews)
+        if (Date.now() - r.at >= 300000 || reviews.size >= 100) reviews.delete(id);
+      reviews.set(submission, {
+        key: data.task.id, revision: q.updatedAt, links: membership(data),
+        scope: JSON.stringify([q.projectId, q.workspaceId, q.directory]), at: Date.now(),
+      });
+      return { state, submission };
+    } catch {
+      return { state: "unknown" };
+    }
+  });
+  server.handle(boardComment, (input, context) =>
     guarded(async () => {
-      const { projectId, key, updatedAt, body } = boardComment.input.parse(input);
+      const { projectId, key, updatedAt, body, approvedOwner, approval } = boardComment.input.parse(input);
       return exclusive(key, async () => {
         const project = await resolve(projectId, true);
-        const { task, comments } = await lookup(project, key);
+        const data = await lookup(project, key);
+        const { task, comments } = data;
         if (task.idea || task.updatedAt !== updatedAt) throw Error();
+        const marker = "Approved next owner · ";
+        if (approvedOwner && approval) {
+          const reviewed = reviews.get(approval.submission);
+          reviews.delete(approval.submission);
+          if (!reviewed || reviewed.key !== task.id || reviewed.revision !== updatedAt ||
+              reviewed.scope !== JSON.stringify([projectId, approval.workspaceId, approval.directory]) ||
+              reviewed.links !== membership(data) || Date.now() - reviewed.at >= 300000 ||
+              !body.startsWith(key + " · Handoff\n") || body.split(marker).length !== 2 ||
+              !body.endsWith("\nTask revision · " + updatedAt + "\n" + marker + approvedOwner +
+                "\nSubmission · " + approval.submission) ||
+              !/^Next step: \S/m.test(body)) throw Error();
+          await mkdir(receiptDir, { recursive: true, mode: 0o700 });
+          const path = transferPath(task.id);
+          const guard = path + ".lock";
+          await mkdir(guard, { mode: 0o700 });
+          try {
+            if (await heldTransfer(data) ||
+                await checkWriters(context.paseo, project, data, { ...approval, projectId }) !== "stopped")
+              throw Error();
+            const fd = await open(path, "w", 0o600);
+            try {
+              await fd.writeFile(digest(body));
+              await fd.sync();
+            } finally {
+              await fd.close();
+            }
+            const result = receipt.parse(await call("comment", key, "--body=" + body));
+            if (result.comment.taskId !== task.id) throw Error();
+            await unlink(path);
+            return { ok: true as const };
+          } finally {
+            await rmdir(guard);
+          }
+        } else if (approvedOwner || approval || body.includes(marker)) throw Error();
         if (comments.some(c => c.taskId === task.id && c.body.trim() === body.trim()))
           return { ok: true as const };
         const response = receipt.parse(await call("comment", key, "--body=" + body));
