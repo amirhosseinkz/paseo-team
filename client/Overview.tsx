@@ -3,24 +3,16 @@ import { Pressable, Text, View, type ViewStyle } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import type { BoardStatus, BoardTask } from "../shared/board";
 import { names } from "../shared/flow";
+import { chrome, statusColor } from "./visual";
 
-const mint = "#65dfc0";
-const navy = "#162338";
-const ink = "#102238";
-const ice = "#c5d6ed";
-const dim = "#8ea3bd";
+const mint = chrome.mintDeep;
+const navy = chrome.navy;
+const ink = chrome.ink;
+const ice = chrome.mist;
 const track = "#1a2c44";
 const raised = "#243650";
 
-const palette: Record<BoardStatus, string> = {
-  backlog: "#a2b0c5",
-  todo: "#cee1f7",
-  in_progress: "#79bfff",
-  in_review: "#c2abff",
-  done: mint,
-  on_hold: "#ffc16f",
-  canceled: "#efaab8",
-};
+const palette: Record<BoardStatus, string> = statusColor;
 
 const pipeline: BoardStatus[] = [
   "backlog",
@@ -66,7 +58,7 @@ function EmptyMark({ tall }: { tall: boolean }) {
               borderTopLeftRadius: 8,
               borderTopRightRadius: 8,
               borderWidth: 1.5,
-              borderColor: index === 3 ? mint : "#3c5676",
+              borderColor: index === 3 ? mint : chrome.line,
               backgroundColor:
                 index === 3 ? "rgba(101,223,192,0.2)" : "transparent",
             }}
@@ -100,6 +92,7 @@ export function Overview({
 }) {
   const [width, setWidth] = useState(0);
   const [armed, arm] = useState("");
+  const [actionFocus, setActionFocus] = useState(false);
   const compact = width < 720;
   const side = width >= 960;
   const pad = width >= 960 ? 22 : width >= 720 ? 18 : 14;
@@ -195,7 +188,7 @@ export function Overview({
             >
               <Text
                 style={{
-                  color: on ? "#ffffff" : n ? ice : dim,
+                  color: on ? chrome.white : ice,
                   fontSize: 12,
                   fontWeight: "700",
                   fontVariant: ["tabular-nums"],
@@ -311,7 +304,7 @@ export function Overview({
             style={{
               width: 28,
               textAlign: "right",
-              color: on ? "#ffffff" : n ? ice : dim,
+              color: on ? chrome.white : ice,
               fontSize: 13,
               fontWeight: "700",
               fontVariant: ["tabular-nums"],
@@ -430,6 +423,8 @@ export function Overview({
           accessibilityState={{ disabled }}
           disabled={disabled}
           onPress={onNew}
+          onFocus={() => setActionFocus(true)}
+          onBlur={() => setActionFocus(false)}
           style={({ pressed }) => ({
             alignSelf: side ? "flex-start" : "stretch",
             minHeight: 44,
@@ -440,6 +435,8 @@ export function Overview({
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: mint,
+            borderWidth: 2,
+            borderColor: actionFocus ? ink : "transparent",
             opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
           })}
         >
@@ -460,7 +457,9 @@ export function Overview({
       }}
       style={{
         backgroundColor: navy,
-        borderRadius: side ? 22 : 18,
+        borderRadius: side ? 20 : 16,
+        borderWidth: 1,
+        borderColor: chrome.edge,
         padding: pad,
         gap: 16,
       }}

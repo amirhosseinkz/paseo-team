@@ -7,6 +7,7 @@ import {
   type PluginWorkspacePanelProps,
 } from "@getpaseo/plugin/client";
 import { activity, inScope } from "./activity";
+import { ring } from "./visual";
 
 type Props = PluginWorkspacePanelProps;
 export function Row({
@@ -20,6 +21,7 @@ export function Row({
 }) {
   const session = useAgent(agent);
   const c = panel.theme.colors;
+  const [focused, setFocused] = useState(false);
   const item =
     session && activity(session, panel.host.id, panel.workspaceId, now);
   if (!item || !session) return null;
@@ -28,9 +30,10 @@ export function Row({
       style={{
         borderWidth: 1,
         borderColor: c.border,
-        borderRadius: 12,
+        borderRadius: 14,
         padding: 14,
         gap: 8,
+        minWidth: 0,
         backgroundColor: c.surface1,
       }}
     >
@@ -65,14 +68,26 @@ export function Row({
       {panel.navigation ? (
         <Pressable
           accessibilityRole="button"
+          accessibilityHint="Opens the original thread"
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onPress={() =>
             panel.navigation?.openAgent({
               agentId: session.id,
               serverId: panel.host.id,
             })
           }
+          style={({ pressed }) => ({
+            alignSelf: "flex-start",
+            minHeight: 44,
+            justifyContent: "center",
+            paddingHorizontal: 12,
+            borderRadius: 10,
+            backgroundColor: pressed ? c.surface2 : c.surface0,
+            ...ring(focused, c.foreground ?? c.accent),
+          })}
         >
-          <Text style={{ color: c.accent ?? c.foreground, paddingVertical: 6 }}>
+          <Text style={{ color: c.accent ?? c.foreground, fontWeight: "700" }}>
             Open original thread ↗
           </Text>
         </Pressable>
@@ -97,8 +112,8 @@ export function ActivityPanel(panel: Props) {
   const unique = new Map(refs.map((r) => [r.id, r]));
   const c = panel.theme.colors;
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <Text style={{ fontSize: 20, fontWeight: "600", color: c.foreground }}>
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 12, minWidth: 0 }}>
+      <Text accessibilityRole="header" style={{ fontSize: 20, lineHeight: 26, fontWeight: "700", color: c.foreground }}>
         Workspace activity
       </Text>
       <Text style={{ color: c.foregroundMuted }}>

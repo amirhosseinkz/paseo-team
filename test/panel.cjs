@@ -87,6 +87,7 @@ function mount(t) {
     "react-native": native,
     "@getpaseo/plugin/client": sdk,
     "./activity": require("./client/activity"),
+    "./visual": require("./client/visual"),
   };
   const component = {};
   loadPanel(

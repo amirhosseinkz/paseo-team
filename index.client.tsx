@@ -1,7 +1,8 @@
 import { Team as Dashboard } from "./client/Team";
+import { chrome, ring } from "./client/visual";
 import { ActivityPanel } from "./client/ActivityPanel";
 import { View, Text, Pressable } from "react-native";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type {
   PluginWorkspacePanelProps,
   PluginClientContext,
@@ -9,26 +10,32 @@ import type {
 } from "@getpaseo/plugin/client";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 function Panel(props: PluginWorkspacePanelProps) {
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, minWidth: 0 }}>
       <Pressable
         accessibilityRole="button"
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onPress={() =>
           props.openScreen({
             screenId: "kit",
             params: { workspaceId: props.workspaceId },
           })
         }
-        style={{
+        style={({ pressed }) => ({
           margin: 12,
           minHeight: 44,
-          backgroundColor: "#65dfc0",
+          paddingHorizontal: 14,
+          backgroundColor: chrome.mintDeep,
           borderRadius: 12,
           justifyContent: "center",
           alignItems: "center",
-        }}
+          opacity: pressed ? 0.82 : 1,
+          ...ring(focused, chrome.ink),
+        })}
       >
-        <Text style={{ fontWeight: "700", color: "#162338" }}>
+        <Text style={{ fontWeight: "700", color: chrome.ink }}>
           Open team dashboard
         </Text>
       </Pressable>

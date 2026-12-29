@@ -1063,7 +1063,8 @@ test("release decisions require the reviewed scope, current HEAD and one-use app
   assert.equal(calls, 1);
 });
 
-for (const automatic of [true, false]) test(automatic
+for (const automatic of ["alias", "ambiguous", "signal", "stop", "default", true, false]) test(typeof automatic === "string"
+  ? "managed worker handoff · " + automatic : automatic
   ? "managed timer advances once per completed task and stops at the end of scope"
   : "managed approval freezes scope, gates quota and serializes independent review across holds", async t => {
   const fs = require("node:fs");
@@ -1075,14 +1076,26 @@ for (const automatic of [true, false]) test(automatic
   const threads = [[], []];
   const agents = new Map();
   let remainingPct = null, lose = false;
+  const quotaSources = automatic === "alias" ? ["second-codex-usage"] :
+    automatic === "ambiguous" ? ["codex-second","second-codex-usage"] : ["codex","claude"];
+  const queue = {held:false,items:[]};
+  const entry = { turnId:"turn", seqEnd:4, provider:"codex", timestamp:task.updatedAt,
+    item:{type:"assistant_message",text:"Evidence: Unit tests passed with exit 0.\nTEAM HANDOFF A2-1 revision 1 step 1"} };
+  const prompts = [];
+  let duringQuota = () => {};
   const host = { paseo: {
-    providers: { listUsage: async () => ({ providers: ["codex","claude"].map(providerId => ({
-      providerId, status: "available", fetchedAt: new Date().toISOString(), windows: [{ remainingPct }],
+    providers: { listUsage: async () => ({ fetchedAt:new Date().toISOString(), providers: (await duringQuota(), quotaSources).map(providerId => ({
+      providerId, status: "available", fetchedAt: automatic === "alias" ? undefined : new Date().toISOString(), windows: [{ remainingPct }],
     })) }) },
-    agents: { ref: id => ({ refresh: async () => {}, current: () => agents.get(id) }) },
+    agents: { ref: id => ({ refresh: async () => {}, current: () => agents.get(id),
+      queue:{ list:async () => queue },
+      timeline:{ refetch:async () => ({agentId:id,agent:agents.get(id),hasNewer:false,
+        entries:[entry],window:{maxSeq:4},epoch:"epoch"}) },
+    }) },
     workspaces: { ref: () => ({
       directory, refresh: async () => {}, current: () => ({ id: workspaceId, projectId }),
-      agents: { create: async ({agentId:id, labels}) => {
+      agents: { create: async ({agentId:id, labels, prompt}) => {
+        prompts.push(prompt);
         agents.set(id, { id, labels, workspaceId, status:"running", backgroundWork:{ count:0 } });
         if (lose) throw Error();
         return {id};
@@ -1114,6 +1127,84 @@ for (const automatic of [true, false]) test(automatic
       owner:"Owner", title:a.title, acceptance:"Tests", model:"model", after:i?[1]:[],
       provider:i?"claude":"codex", role:i?"reviewer":"builder" })),
   }};
+  if (typeof automatic === "string") {
+    if (automatic === "alias" || automatic === "ambiguous") {
+      scope.plan.steps[0].provider = "codex-second";
+      remainingPct = 80;
+      const initial = await run("approve",undefined,scope);
+      assert.equal(initial.state, automatic === "alias" ? "running" : "held");
+      assert.equal(agents.size, automatic === "alias" ? 1 : 0);
+      return;
+    }
+    scope.workerHandoff = automatic !== "default";
+    remainingPct = 80;
+    const {runId,threadId} = await run("approve",undefined,scope);
+    const worker = agents.get(threadId);
+    Object.assign(worker, { status:"idle",provider:"codex",model:"model",cwd:directory,
+      pendingPermissions:[],updatedAt:task.updatedAt,lastUserMessageAt:task.updatedAt });
+    async function check() {
+      await run("pause",runId);
+      return run("resume",runId);
+    }
+    if (automatic === "default") {
+      assert.doesNotMatch(prompts[0],/TEAM HANDOFF/);
+      assert.equal((await check()).completed,0);
+      assert.equal(agents.size,1);
+      return;
+    }
+    assert.match(prompts[0],/TEAM HANDOFF A2-1 revision 1 step 1/);
+    if (automatic === "stop") {
+      duringQuota = () => run("stop",runId);
+      assert.equal((await check()).state,"stopped");
+      assert.equal(agents.size,1);
+      return;
+    }
+    for (const [object,field,value] of [
+      [queue,"held",true], [queue,"items",[{}]], [worker,"nextTurnPending",true],
+      [worker,"pendingPermissions",[{}]], [worker,"pendingPermissions",undefined],
+      [worker,"activeTurn",{}], [worker,"status","running"], [worker,"backgroundWork",{ count:1 }],
+      [worker,"provider","claude"], [worker,"model","other"], [worker,"cwd","elsewhere"],
+      [entry,"seqEnd",3], [entry.item,"type","user_message"],
+      [entry.item,"text","TEAM HANDOFF A2-1 revision 1 step 1"],
+      [entry.item,"text",entry.item.text.replace("A2-1","A2-2")],
+      [entry.item,"text",entry.item.text.replace("revision 1","revision 2")],
+      [entry.item,"text",entry.item.text.replace("Unit tests passed with exit 0.","[check and result]")],
+    ]) {
+      const before = object[field];
+      object[field] = value;
+      assert.equal((await check()).completed,0,field);
+      assert.equal(agents.size,1);
+      object[field] = before;
+    }
+    duringQuota = () => { queue.items = [{}]; };
+    assert.equal((await check()).state,"held");
+    assert.equal(agents.size,1);
+    queue.items = [];
+    duringQuota = () => { tasks[1].updatedAt = "2026-12-29T00:00:00Z"; };
+    assert.equal((await run("resume",runId)).state,"held");
+    assert.equal(agents.size,1);
+    tasks[1].updatedAt = task.updatedAt;
+    duringQuota = () => {};
+    const next = await run("resume",runId);
+    assert.equal(next.state,"running");
+    assert.equal(agents.size,2);
+    assert.match(prompts[1],/A2-1 handed off or done/);
+    assert.equal(tasks[0].status,"in_progress");
+    assert.equal(worker.status,"idle");
+    assert.doesNotMatch(JSON.stringify(next),/Unit tests/);
+    agents.get(next.threadId).status = "closed";
+    tasks[1].status = "done";
+    entry.turnId = "later-turn";
+    assert.equal((await check()).state,"held");
+    entry.turnId = "turn";
+    assert.equal((await run("resume",runId)).state,"complete");
+    const handlers = new Map();
+    t.after(registerBoard({handle:(r,h) => handlers.set(r,h)},cli,directory));
+    assert.equal((await handlers.get(rpc.checkoutStatus)(target,host)).state,"reserved");
+    worker.status = "closed";
+    assert.equal((await handlers.get(rpc.checkoutStatus)(target,host)).state,"available");
+    return;
+  }
   if (automatic) {
     t.mock.timers.enable({ apis:["setTimeout"] });
     remainingPct = 10;

@@ -2,7 +2,7 @@ import { ManagedRun } from "./ManagedRun";
 import { Projects, eligible } from "./Projects";
 import { Control, Linker } from "./Control";
 import { Office } from "./Office";
-import { useEffect, useState, useRef } from "react";
+import { useContext, useEffect, useState, useRef, createContext } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import {
   useAgent, type AgentRef,
@@ -36,33 +36,22 @@ import { Evidence } from "./Evidence";
 import { PlanEditor } from "./PlanEditor";
 import { unsafeNote, newPlan, planForTask, type Plan } from "../shared/plan";
 import { Assignment } from "./Assignment";
+import { chrome, fieldChrome, pagePad, ring, row, statusColor, surface } from "./visual";
 
-const mint = "#65dfc0",
-  navy = "#162338",
-  ice = "#c5d6ed",
-  amber = "#ffc16f";
-const colors: Record<BoardStatus, string> = {
-  on_hold: amber,
-  in_progress: "#79bfff",
-  in_review: "#c2abff",
-  done: mint,
-  todo: "#cee1f7",
-  backlog: "#a2b0c5",
-  canceled: "#efaab8",
-};
-const row = {
-  flexDirection: "row",
-  alignItems: "center",
-  flexWrap: "wrap",
-  gap: 8,
-} as const;
-const title = { fontSize: 18, fontWeight: "700", letterSpacing: -0.4 } as const;
-const tag = { fontSize: 11, fontWeight: "700", letterSpacing: 1.2 } as const;
+const KitColors = createContext<PluginScreenProps["theme"]["colors"] | null>(null);
+const mint = chrome.mintDeep,
+  navy = chrome.navy,
+  ice = chrome.mist;
+const colors: Record<BoardStatus, string> = statusColor;
+const title = { fontSize: 18, fontWeight: "700", letterSpacing: -0.3, lineHeight: 24 } as const;
+const tag = { fontSize: 12, fontWeight: "700", letterSpacing: 0.6 } as const;
 const hero = {
-  borderRadius: 20,
+  borderRadius: 16,
   backgroundColor: navy,
-  padding: 18,
-  gap: 14,
+  borderWidth: 1,
+  borderColor: chrome.edge,
+  padding: 16,
+  gap: 12,
 } as const;
 function Button({
   controlRef,
@@ -82,6 +71,10 @@ function Button({
   primary?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
+  const tone = useContext(KitColors);
+  const fill = primary ? mint : selected ? navy : (tone?.surface2 ?? chrome.chip);
+  const labelColor = primary ? navy : selected ? chrome.white : (tone?.foreground ?? navy);
+  const focusColor = primary ? navy : selected ? mint : (tone?.foreground ?? navy);
   return (
     <Pressable
       ref={controlRef}
@@ -93,26 +86,128 @@ function Button({
       disabled={disabled}
       onPress={action}
       style={({ pressed }) => ({
-        borderWidth: 2,
-        borderColor: focused ? (selected && !primary ? mint : navy) : "transparent",
-        opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
+        ...ring(focused, focusColor),
+        opacity: disabled ? 0.55 : pressed ? 0.82 : 1,
         minHeight: 44,
         justifyContent: "center",
         alignItems: "center",
         paddingHorizontal: 14,
         borderRadius: 12,
-        backgroundColor: primary ? mint : selected ? navy : "#e5edf6",
+        backgroundColor: fill,
+        maxWidth: "100%",
       })}
     >
       <Text
         style={{
-          color: selected && !primary ? "white" : navy,
+          color: labelColor,
           fontWeight: "600",
           fontSize: 14,
+          lineHeight: 18,
+          textAlign: "center",
         }}
       >
         {label}
       </Text>
+    </Pressable>
+  );
+}
+
+function PlaybookCard({
+  name,
+  hint,
+  disabled,
+  onPress,
+}: {
+  name: string;
+  hint: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={({ pressed }) => ({
+        flexBasis: 210,
+        flexGrow: 1,
+        minWidth: 0,
+        borderRadius: 14,
+        backgroundColor: pressed ? "#1a334c" : navy,
+        padding: 14,
+        gap: 6,
+        minHeight: 44,
+        ...ring(focused, mint, chrome.edge),
+      })}
+    >
+      <Text style={{ fontWeight: "700", color: mint }}>{name} ↗</Text>
+      <Text style={{ color: ice, lineHeight: 20 }}>{hint}</Text>
+    </Pressable>
+  );
+}
+
+function TaskRow({
+  title: label,
+  meta,
+  selected,
+  disabled,
+  onOpen,
+  color,
+  foreground,
+  mutedColor,
+  surface: fill,
+  raised,
+}: {
+  title: string;
+  meta: string;
+  selected: boolean;
+  disabled: boolean;
+  onOpen: () => void;
+  color: string;
+  foreground: string;
+  mutedColor: string;
+  surface: string;
+  raised: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      aria-pressed={selected}
+      disabled={disabled}
+      onPress={onOpen}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        backgroundColor: pressed || selected ? raised : fill,
+        padding: 12,
+        borderRadius: 12,
+        minHeight: 64,
+        minWidth: 0,
+        ...ring(focused, foreground),
+      })}
+    >
+      <View
+        style={{
+          width: 5,
+          borderRadius: 4,
+          height: 32,
+          backgroundColor: color,
+        }}
+      />
+      <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+        <Text numberOfLines={2} style={{ color: foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" }}>
+          {label}
+        </Text>
+        <Text style={{ color: mutedColor, fontSize: 13, lineHeight: 18 }}>{meta}</Text>
+      </View>
+      <Text style={{ color: mutedColor, fontSize: 20 }}>›</Text>
     </Pressable>
   );
 }
@@ -164,6 +259,14 @@ function FirstRunNotice({
 }
 
 export function Team(props: PluginScreenProps) {
+  const { host, theme } = props;
+  return (
+    <KitColors.Provider value={theme.colors}>
+      <TeamScreen {...props} host={host} theme={theme} />
+    </KitColors.Provider>
+  );
+}
+function TeamScreen(props: PluginScreenProps) {
   const { host, theme } = props;
   const practices = useRef(new Map<string, string>());
   const plans = useRef(new Map<string, Plan>());
@@ -296,17 +399,22 @@ function Sibling({
   const alerts = new Set(attention.map((a) => a.id)).size;
   const counts = `${active} running · ${alerts} ${alerts === 1 ? "needs" : "need"} attention`;
   const c = theme.colors;
+  const [siblingFocus, setSiblingFocus] = useState(false);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Switch to ${name}, ${counts}`}
       onPress={() => choose(space.id)}
+      onFocus={() => setSiblingFocus(true)}
+      onBlur={() => setSiblingFocus(false)}
       style={({ pressed }) => ({
         ...row,
         minHeight: 48,
-        padding: 10,
-        borderRadius: 10,
+        padding: 12,
+        borderRadius: 12,
         backgroundColor: pressed ? c.surface2 : c.surface1,
+        ...ring(siblingFocus, c.foreground),
+        maxWidth: "100%",
       })}
     >
       <Text
@@ -412,7 +520,8 @@ function Dashboard(
     setPlan(next);
   }
   const scroll = useRef<ScrollView>(null);
-  const [wide, size] = useState(false);
+  const [frame, setFrame] = useState(0);
+  const wide = frame >= 870;
   const online = useHosts().some(
     (h) => h.serverId === host.id && h.status === "online",
   );
@@ -739,17 +848,10 @@ function Dashboard(
       await refresh();
     });
   }
-  const panel = {
-    borderWidth: 1,
-    borderColor: c.border,
-    backgroundColor: c.surface1,
-    borderRadius: 18,
-    padding: 16,
-    gap: 12,
-    minWidth: 0,
-  };
+  const panel = surface(c);
   const muted = { color: c.foregroundMuted, fontSize: 13, lineHeight: 19 };
   const heading = { ...title, color: c.foreground };
+  const [fieldFocus, setFieldFocus] = useState("");
   function field(
     hint: string,
     value: string,
@@ -757,8 +859,9 @@ function Dashboard(
     maxLength: number,
     multiline = false,
     readOnly = false,
+    labeled = false,
   ) {
-    return (
+    const control = (
       <TextInput
         accessibilityLabel={hint}
         placeholder={hint}
@@ -768,18 +871,19 @@ function Dashboard(
         maxLength={maxLength}
         multiline={multiline}
         placeholderTextColor={c.foregroundMuted}
-        style={{
-          minHeight: multiline ? 94 : 44,
-          textAlignVertical: multiline ? "top" : "center",
-          padding: 12,
-          borderRadius: 11,
-          borderWidth: 1,
-          borderColor: c.border,
-          color: c.foreground,
-          fontSize: 14,
-          backgroundColor: c.surface0,
-        }}
+        onFocus={() => setFieldFocus(hint)}
+        onBlur={() => setFieldFocus((current) => (current === hint ? "" : current))}
+        style={fieldChrome(c, fieldFocus === hint, multiline)}
       />
+    );
+    if (!labeled) return control;
+    return (
+      <View style={{ gap: 4, minWidth: 0, flexGrow: 1 }}>
+        <Text style={{ color: c.foreground, fontWeight: "600", fontSize: 14, lineHeight: 20 }}>
+          {hint}
+        </Text>
+        {control}
+      </View>
     );
   }
   const privateTask = unsafeNote(subject) || unsafeNote(goal);
@@ -807,12 +911,14 @@ function Dashboard(
         </>
       )}
       {privateTask && <Text accessibilityRole="alert" style={muted}>Remove possible credentials before creating this task.</Text>}
-      {field("Task title", subject, write, 200)}
+      {field("Task title", subject, write, 200, false, false, true)}
       {field(
         "Goal, constraints and what counts as done",
         goal,
         describe,
         4000,
+        true,
+        false,
         true,
       )}
       <Text style={muted}>
@@ -1042,6 +1148,7 @@ function Dashboard(
               2000,
               true,
               blocked,
+              true,
             )}
             <Button
               label="Prepare handoff"
@@ -1102,7 +1209,18 @@ function Dashboard(
                       Check the affected account in Paseo Usage. Include a report only if it interrupted this task.
                     </Text>
                     {interruptions.map((r, i) => (
-                      <View key={i} style={{ gap: 5 }}>
+                      <View
+                        key={i}
+                        style={{
+                          gap: 6,
+                          padding: 12,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: c.border,
+                          backgroundColor: c.surface0,
+                          minWidth: 0,
+                        }}
+                      >
                         <Text style={muted}>{r.provider} · {reportTime(r)}</Text>
                         <Button label={"Include quota report " + (i + 1)} disabled={blocked} action={() => {
                           setCheckpoint("Quota snapshot · " + r.provider + " · 0% remaining · Paseo Usage · " +
@@ -1124,7 +1242,7 @@ function Dashboard(
                   verifyRevision("");
                   review("");
                   setReceipt("");
-                }, 100, false, blocked)}
+                }, 100, false, blocked, true)}
               </>
             )}
           </>
@@ -1135,7 +1253,9 @@ function Dashboard(
             style={{
               color: c.foreground,
               lineHeight: 22,
-              backgroundColor: c.surface2,
+              backgroundColor: c.surface0,
+              borderWidth: 1,
+              borderColor: c.border,
               padding: 14,
               borderRadius: 12,
             }}
@@ -1258,48 +1378,27 @@ function Dashboard(
           />
         )}
       </View>
-      {field("Search tasks", query, search, 200)}
+      {field("Search tasks", query, search, 200, false, false, true)}
       {!results.length && <Text style={muted}>No matching tasks.</Text>}
       {results.map((t) => (
-        <Pressable
+        <TaskRow
           key={t.key}
-          accessibilityRole="button"
-          aria-pressed={task?.key === t.key}
+          title={t.title}
+          meta={
+            t.key +
+            " · " +
+            names[t.status] +
+            (t.stage ? "   ·   " + t.stage : "")
+          }
+          selected={task?.key === t.key}
           disabled={busy || !!note || !!subject || !!goal}
-          onPress={() => open(t.key)}
-          style={({ pressed }) => ({
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 12,
-            backgroundColor:
-              pressed || task?.key === t.key ? c.surface2 : c.surface1,
-            padding: 10,
-            borderRadius: 10,
-            minHeight: 60,
-          })}
-        >
-          <View
-            style={{
-              width: 5,
-              borderRadius: 4,
-              height: 32,
-              backgroundColor: colors[t.status],
-            }}
-          />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text
-              numberOfLines={2}
-              style={{ color: c.foreground, fontSize: 15, fontWeight: "600" }}
-            >
-              {t.title}
-            </Text>
-            <Text style={muted}>
-              {t.key} · {names[t.status]}
-              {t.stage ? "   ·   " + t.stage : ""}
-            </Text>
-          </View>
-          <Text style={{ color: c.foregroundMuted, fontSize: 20 }}>›</Text>
-        </Pressable>
+          onOpen={() => open(t.key)}
+          color={colors[t.status]}
+          foreground={c.foreground}
+          mutedColor={c.foregroundMuted}
+          surface={c.surface1}
+          raised={c.surface2}
+        />
       ))}
     </View>
   );
@@ -1347,7 +1446,10 @@ function Dashboard(
     <ScrollView
       ref={scroll}
       style={{ flex: 1, backgroundColor: c.surface0 }}
-      onLayout={(e) => size(e.nativeEvent.layout.width >= 870)}
+      onLayout={(e) => {
+        const next = Math.round(e.nativeEvent.layout.width);
+        setFrame((current) => (current === next ? current : next));
+      }}
       keyboardShouldPersistTaps="handled"
     >
       <View
@@ -1355,8 +1457,8 @@ function Dashboard(
           maxWidth: 1120,
           width: "100%",
           alignSelf: "center",
-          padding: wide ? 24 : 14,
-          gap: 15,
+          padding: pagePad(frame),
+          gap: wide ? 16 : 12,
           paddingBottom: 80,
         }}
       >
@@ -1365,10 +1467,12 @@ function Dashboard(
             accessibilityRole="header"
             style={{
               color: c.foreground,
-              fontSize: 25,
+              fontSize: wide ? 28 : 22,
+              lineHeight: wide ? 34 : 28,
               fontWeight: "700",
-              letterSpacing: -0.7,
+              letterSpacing: -0.5,
               flexGrow: 1,
+              flexShrink: 1,
             }}
           >
             {project}
@@ -1426,7 +1530,18 @@ function Dashboard(
           </Text>
         )}
         {!online ? (
-          <Text accessibilityRole="alert" style={muted}>
+          <Text
+            accessibilityRole="alert"
+            style={{
+              ...muted,
+              color: c.foreground,
+              backgroundColor: c.surface1,
+              borderColor: c.border,
+              borderWidth: 1,
+              borderRadius: 12,
+              padding: 12,
+            }}
+          >
             Host offline. Reconnect to see this workspace.
           </Text>
         ) : (
@@ -1450,29 +1565,17 @@ function Dashboard(
                     style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
                   >
                     {playbooks.map((b) => (
-                      <Pressable
-                        accessibilityRole="button"
+                      <PlaybookCard
                         key={b.name}
+                        name={b.name}
+                        hint={b.hint}
                         disabled={busy || !stamp}
                         onPress={() => {
                           describe(b.brief);
                           compose(true);
                           toggleSessions(false);
                         }}
-                        style={({ pressed }) => ({
-                          flexBasis: 210,
-                          flexGrow: 1,
-                          borderRadius: 12,
-                          backgroundColor: pressed ? c.surface2 : navy,
-                          padding: 14,
-                          gap: 5,
-                        })}
-                      >
-                        <Text style={{ fontWeight: "700", color: mint }}>
-                          {b.name} ↗
-                        </Text>
-                        <Text style={{ color: ice }}>{b.hint}</Text>
-                      </Pressable>
+                      />
                     ))}
                   </View>
                   <Text style={muted}>
@@ -1567,13 +1670,23 @@ function Dashboard(
                         "Preview the brief and start one agent.",
                         "Open its thread, review the work and mark it done.",
                       ].map((s, i) => (
-                        <View key={s} style={row}>
-                          <Text style={{ ...tag, color: c.foregroundMuted }}>
-                            0{i + 1}
-                          </Text>
+                        <View key={s} style={{ ...row, alignItems: "flex-start" }}>
+                          <View
+                            style={{
+                              width: 28,
+                              height: 28,
+                              borderRadius: 14,
+                              backgroundColor: navy,
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                          >
+                            <Text style={{ ...tag, color: mint }}>0{i + 1}</Text>
+                          </View>
                           <Text
                             style={{
                               flex: 1,
+                              minWidth: 0,
                               lineHeight: 21,
                               color: c.foreground,
                             }}

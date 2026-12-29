@@ -7,6 +7,7 @@ import {
 } from "@getpaseo/plugin/client";
 import { activity, sessionTitle } from "./activity";
 import type { BoardTask } from "../shared/board";
+import { chrome, darkShell, ring } from "./visual";
 
 type Ref = Extract<ReturnType<typeof useAgents>[number], { kind: "agent" }>;
 type Props = Pick<PluginScreenProps, "host" | "navigation"> & {
@@ -25,6 +26,35 @@ type Props = Pick<PluginScreenProps, "host" | "navigation"> & {
 };
 
 // Orthographic projection of a box. (x,y) is the far corner of its top face.
+function ControlButton({
+  text,
+  onPress,
+}: {
+  text: string;
+  onPress: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={{
+        backgroundColor: chrome.raised,
+        paddingHorizontal: 13,
+        borderRadius: 10,
+        minHeight: 44,
+        justifyContent: "center",
+        maxWidth: "100%",
+        ...ring(focused, chrome.mint),
+      }}
+    >
+      <Text style={{ color: chrome.ice, fontWeight: "600" }}>{text}</Text>
+    </Pressable>
+  );
+}
+
 function block(
   x: number,
   y: number,
@@ -417,8 +447,10 @@ function Desk({
         flexGrow: 1,
         flexBasis: 204,
         minWidth: 0,
-        backgroundColor: "#15263b",
+        backgroundColor: chrome.card,
         borderRadius: 14,
+        borderWidth: 1,
+        borderColor: chrome.edge,
         overflow: "hidden",
       }}
     >
@@ -443,11 +475,11 @@ function Desk({
 
         <Text
           numberOfLines={1}
-          style={{ color: "#f4f9ff", fontWeight: "700", fontSize: 15 }}
+          style={{ color: chrome.white, fontWeight: "700", fontSize: 15, lineHeight: 20 }}
         >
           {title}
         </Text>
-        <Text style={{ color: "#a6bdd3", fontSize: 12, marginTop: 4 }}>
+        <Text style={{ color: chrome.mist, fontSize: 12, lineHeight: 16, marginTop: 4 }}>
           {a.name} / Open thread ↗
         </Text>
       </Pressable>
@@ -455,6 +487,7 @@ function Desk({
         <Pressable
           key={t?.key ?? "empty"}
           disabled={!t || locked}
+          accessibilityState={{ disabled: !t || locked }}
           accessibilityRole={t ? "button" : "text"}
           onPress={() => {
             if (t && !locked) open(t.key);
@@ -462,13 +495,13 @@ function Desk({
           style={{
             padding: 12,
             minHeight: 52,
-            backgroundColor: "#20344b",
+            backgroundColor: chrome.raised,
             justifyContent: "center",
           }}
         >
           <Text
             numberOfLines={2}
-            style={{ color: t ? "#80f1d1" : "#bdd0e1", fontSize: 13 }}
+            style={{ color: t ? chrome.mint : chrome.mist, fontSize: 13, lineHeight: 18 }}
           >
             {t
               ? t.key + "  ·  " + t.title
@@ -481,7 +514,7 @@ function Desk({
                     : "Task unavailable"}
           </Text>
           {!!t && (
-            <Text style={{ color: "#c6d7ec", fontSize: 12, marginTop: 4 }}>
+            <Text style={{ color: chrome.mist, fontSize: 12, lineHeight: 16, marginTop: 4 }}>
               {t.idea ? "Proposal · " : ""}
               {t.status?.replace(/_/g, " ")}
             </Text>
@@ -532,23 +565,6 @@ export function Office(input: Props) {
     return () => preference.removeEventListener?.("change", pause);
   }, [camera.motion, preference]);
   const [map, setMap] = useState(true);
-  function control(text: string, onPress: () => void) {
-    return (
-      <Pressable
-        accessibilityRole="button"
-        onPress={onPress}
-        style={{
-          backgroundColor: "#233c57",
-          paddingHorizontal: 13,
-          borderRadius: 9,
-          minHeight: 44,
-          justifyContent: "center",
-        }}
-      >
-        <Text style={{ color: "#d4e7fa", fontWeight: "600" }}>{text}</Text>
-      </Pressable>
-    );
-  }
   const [page, turn] = useState(0);
   const [, tick] = useState(0);
   const agents = [
@@ -568,12 +584,7 @@ export function Office(input: Props) {
   if (!pages) return null;
   return (
     <View
-      style={{
-        backgroundColor: "#0c192b",
-        borderRadius: 18,
-        padding: 12,
-        gap: 12,
-      }}
+      style={darkShell(12)}
     >
       <Pressable
         accessibilityRole="button"
@@ -587,30 +598,35 @@ export function Office(input: Props) {
         }}
       >
         <Text
-          style={{ color: "#f4f9ff", fontWeight: "700", fontSize: 20, flex: 1 }}
+          style={{ color: chrome.white, fontWeight: "700", fontSize: 20, lineHeight: 26, flex: 1 }}
         >
           Team office
         </Text>
-        <Text style={{ color: "#85efd3" }}>
+        <Text style={{ color: chrome.mint }}>
           {expanded ? "Hide" : "Show"} · {agents.length}
         </Text>
       </Pressable>
       {expanded && (
         <>
-          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-            {control(map ? "Compact view" : "Show room", () => setMap(!map))}
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+            <ControlButton text={map ? "Compact view" : "Show room"} onPress={() => setMap(!map)} />
             {map && (
               <>
-                {control("Rotate ↻", () =>
-                  setCamera({ ...camera, angle: (camera.angle + 1) % 4 }),
-                )}
-                {control(camera.zoom === 1 ? "Zoom in" : "Fit room", () =>
-                  setCamera({ ...camera, zoom: camera.zoom === 1 ? 1.65 : 1 }),
-                )}
-                {control(camera.motion ? "Pause motion" : "Animate", () => {
-                  if (!camera.motion && preference?.matches) return;
-                  setCamera({ ...camera, motion: !camera.motion });
-                })}
+                <ControlButton
+                  text="Rotate ↻"
+                  onPress={() => setCamera({ ...camera, angle: (camera.angle + 1) % 4 })}
+                />
+                <ControlButton
+                  text={camera.zoom === 1 ? "Zoom in" : "Fit room"}
+                  onPress={() => setCamera({ ...camera, zoom: camera.zoom === 1 ? 1.65 : 1 })}
+                />
+                <ControlButton
+                  text={camera.motion ? "Pause motion" : "Animate"}
+                  onPress={() => {
+                    if (!camera.motion && preference?.matches) return;
+                    setCamera({ ...camera, motion: !camera.motion });
+                  }}
+                />
               </>
             )}
           </View>
@@ -656,9 +672,9 @@ export function Office(input: Props) {
             setCamera({ ...camera, focus: 0, zoom: 1 });
             turn((current + 1) % pages);
           }}
-          style={{ padding: 12 }}
+          style={{ padding: 12, minHeight: 44, justifyContent: "center" }}
         >
-          <Text style={{ color: "#85efd3" }}>
+          <Text style={{ color: chrome.mint, fontWeight: "700" }}>
             Floor {current + 1} of {pages} · Next floor →
           </Text>
         </Pressable>

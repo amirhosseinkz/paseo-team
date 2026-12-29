@@ -15,11 +15,59 @@ import { useReports } from "./capacity";
 import { inboxNote, quotaAlerts } from "../shared/board";
 import { activity, inScope, sessionTitle } from "./activity";
 import { AttentionInbox } from "./AttentionInbox";
+import { chrome, pagePad, ring } from "./visual";
+
+function FilterChip({
+  name,
+  on,
+  navy,
+  mint,
+  surface,
+  border,
+  foreground,
+  action,
+}: {
+  name: string;
+  on: boolean;
+  navy: string;
+  mint: string;
+  surface: string;
+  border: string;
+  foreground: string;
+  action: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={name}
+      aria-pressed={on}
+      onPress={action}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={({ pressed }) => ({
+        flexGrow: 1,
+        minHeight: 44,
+        paddingHorizontal: 12,
+        borderRadius: 12,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: on ? navy : surface,
+        ...ring(focused, on ? mint : foreground, on ? navy : border),
+        opacity: pressed ? 0.75 : 1,
+      })}
+    >
+      <Text style={{ color: on ? mint : foreground, fontWeight: "700", fontSize: 13 }}>
+        {name}
+      </Text>
+    </Pressable>
+  );
+}
 
 type Scope = Pick<PluginScreenProps, "host" | "theme">;
-const navy = "#11243a",
-  mint = "#83f1ca",
-  ice = "#cadef2";
+const navy = chrome.navy,
+  mint = chrome.mint,
+  ice = chrome.ice;
 export function eligible(
   w: {
     hostId: string;
@@ -395,6 +443,7 @@ export function Projects({
     [expanded, expand] = useState<string | null>(null),
     [filter, choose] = useState<Filter>("All"),
     [width, setWidth] = useState(0),
+    [searchFocus, setSearchFocus] = useState(false),
     [live, setLive] = useState<ReadonlyMap<string, Live>>(() => new Map());
   const c = theme.colors;
   const publish = useCallback((id: string, next: Live | null) => {
@@ -550,8 +599,8 @@ export function Projects({
           setWidth((current) => (current === next ? current : next));
         }}
         style={{
-          padding: 16,
-          gap: 14,
+          padding: pagePad(width),
+          gap: width > 0 && width < 560 ? 12 : 14,
           width: "100%",
           alignSelf: "center",
           maxWidth: 880,
@@ -570,8 +619,10 @@ export function Projects({
         <View
           style={{
             backgroundColor: navy,
-            padding: 20,
-            borderRadius: 20,
+            padding: width > 0 && width < 420 ? 14 : 20,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: chrome.edge,
             gap: 10,
           }}
         >
@@ -580,14 +631,20 @@ export function Projects({
               fontSize: 12,
               color: mint,
               fontWeight: "700",
-              letterSpacing: 1.5,
+              letterSpacing: 1.2,
             }}
           >
             TEAM KIT / {host.label || "Paseo"}
           </Text>
           <Text
             accessibilityRole="header"
-            style={{ fontSize: 29, fontWeight: "800", color: "white" }}
+            style={{
+              fontSize: width > 0 && width < 420 ? 26 : 32,
+              lineHeight: width > 0 && width < 420 ? 32 : 38,
+              fontWeight: "800",
+              letterSpacing: -0.5,
+              color: chrome.white,
+            }}
           >
             Choose a project
           </Text>
@@ -601,6 +658,7 @@ export function Projects({
               borderRadius: 12,
               paddingHorizontal: 12,
               backgroundColor: "#233d58",
+              ...ring(searchFocus, mint, chrome.line),
             }}
           >
             <TextInput
@@ -611,10 +669,12 @@ export function Projects({
               placeholder="Project, workspace or branch"
               accessibilityLabel="Search projects"
               placeholderTextColor={ice}
+              onFocus={() => setSearchFocus(true)}
+              onBlur={() => setSearchFocus(false)}
               style={{
                 flex: 1,
                 minWidth: 0,
-                color: "white",
+                color: chrome.white,
                 fontSize: 15,
                 minHeight: 48,
               }}
@@ -681,35 +741,17 @@ export function Projects({
             {filters.map((name) => {
               const on = filter === name;
               return (
-                <Pressable
+                <FilterChip
                   key={name}
-                  accessibilityRole="button"
-                  accessibilityLabel={name}
-                  aria-pressed={on}
-                  onPress={() => choose(name)}
-                  style={({ pressed }) => ({
-                    flexGrow: 1,
-                    minHeight: 44,
-                    paddingHorizontal: 12,
-                    borderRadius: 12,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: on ? navy : c.surface2,
-                    borderWidth: 1,
-                    borderColor: on ? navy : c.border,
-                    opacity: pressed ? 0.75 : 1,
-                  })}
-                >
-                  <Text
-                    style={{
-                      color: on ? mint : c.foreground,
-                      fontWeight: "700",
-                      fontSize: 13,
-                    }}
-                  >
-                    {name}
-                  </Text>
-                </Pressable>
+                  name={name}
+                  on={on}
+                  navy={navy}
+                  mint={mint}
+                  surface={c.surface2}
+                  border={c.border}
+                  foreground={c.foreground}
+                  action={() => choose(name)}
+                />
               );
             })}
           </View>

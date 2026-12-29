@@ -16,6 +16,7 @@ function jsx(type, props) {
 }
 loadMap(loaded, (id) => {
   if (id === "../shared/taskMap") return require("./shared/taskMap");
+  if (id === "./visual") return require("./client/visual");
   if (id === "react") {
     return {
       useMemo: (fn) => fn(),

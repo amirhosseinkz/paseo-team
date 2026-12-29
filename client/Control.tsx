@@ -10,31 +10,42 @@ import { sessionMetrics, capacity, type BoardTask } from "../shared/board";
 import { useReports, reportTime } from "./capacity";
 import { TaskMap } from "./TaskMap";
 import { inScope, sessionTitle } from "./activity";
-const ink = "#e4f1ff",
-  mint = "#83f1ca";
+import { chrome, darkShell, ring } from "./visual";
+const ink = chrome.ice,
+  mint = chrome.mint;
 function Action({
   name,
   run,
   disabled = false,
+  selected,
 }: {
   name: string;
   run: () => void;
   disabled?: boolean;
+  selected?: boolean;
 }) {
+  const [focused, setFocused] = useState(false);
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }} aria-pressed={selected}
       disabled={disabled}
       onPress={run}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       style={{
-        padding: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
         minHeight: 44,
-        backgroundColor: "#203854",
+        justifyContent: "center",
+        backgroundColor: selected ? chrome.card : chrome.raised,
         borderRadius: 10,
         opacity: disabled ? 0.55 : 1,
+        maxWidth: "100%",
+        ...ring(focused, mint, selected ? chrome.line : "transparent"),
       }}
     >
-      <Text style={{ color: ink }}>{name}</Text>
+      <Text style={{ color: ink, fontWeight: selected ? "700" : "400" }}>{name}</Text>
     </Pressable>
   );
 }
@@ -87,9 +98,11 @@ export function Linker({
     <View
       style={{
         gap: 8,
-        backgroundColor: "#11253a",
+        backgroundColor: chrome.card,
         padding: 12,
         borderRadius: 14,
+        borderWidth: 1,
+        borderColor: chrome.edge,
       }}
     >
       <Action
@@ -186,7 +199,7 @@ function Metrics({
         gap: 4,
         paddingVertical: 8,
         borderTopWidth: 1,
-        borderColor: "#395471",
+        borderColor: chrome.line,
       }}
     >
       <Text style={{ color: mint }}>{sessionTitle(a.title, "Session")}</Text>
@@ -235,14 +248,7 @@ export function Control({
   );
   const [limit, more] = useState(8);
   return (
-    <View
-      style={{
-        backgroundColor: "#102337",
-        borderRadius: 16,
-        padding: 14,
-        gap: 10,
-      }}
-    >
+    <View style={darkShell(14)}>
       <Text style={{ color: mint, fontWeight: "700" }}>Mission control</Text>
       <Text style={{ color: ink }}>
         {all.length} sessions / {active.length} running / {attention.length}{" "}
@@ -253,6 +259,7 @@ export function Control({
           (tab) => (
             <Action
               key={tab}
+              selected={view === tab}
               name={(view === tab ? "− " : "") + tab}
               run={() => {
                 set(view === tab ? "" : tab);
@@ -280,17 +287,17 @@ export function Control({
                 {r.remaining > 0 && r.remaining < 1 ? "<1" : Math.floor(r.remaining)}% left
               </Text>
               <Text style={{ color: ink }}>{reportTime(r)}</Text>
-              <View style={{ height: 6, backgroundColor: "#3f5970" }}>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: chrome.line, overflow: "hidden" }}>
                 <View
                   style={{
                     height: 6,
                     width: `${r.remaining}%`,
-                    backgroundColor: r.remaining < 15 ? "#ffad84" : mint,
+                    backgroundColor: r.remaining < 15 ? chrome.hold : mint,
                   }}
                 />
               </View>
               {r.remaining < 15 && (
-                <Text style={{ color: "#ffcb91" }}>
+                <Text style={{ color: chrome.amberSoft }}>
                   Prepare a handoff and confirm the writer has stopped before
                   replacing it.
                 </Text>
@@ -335,6 +342,7 @@ export function Control({
             alignItems: "center",
             gap: 10,
             marginLeft: t.parentKey ? 18 : 0,
+            minWidth: 0,
           }}
         >
           <View
@@ -344,9 +352,9 @@ export function Control({
               borderRadius: 5,
               backgroundColor:
                 t.status === "on_hold"
-                  ? "#ff9e89"
+                  ? chrome.hold
                   : t.status === "in_review"
-                    ? "#d4b0fc"
+                    ? chrome.review
                     : mint,
             }}
           />

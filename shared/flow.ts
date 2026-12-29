@@ -60,12 +60,17 @@ export function availableProviders(entries: readonly ProviderEntry[]) {
   });
 }
 
+export function handoffSignal(key: string, revision: number, step: number) {
+  return "TEAM HANDOFF " + key + " revision " + revision + " step " + step;
+}
+
 export function assignment(
   task: BoardTask,
   provider: string,
   model: string,
   role: Role = "builder",
   plan?: PlanBrief,
+  workerHandoff = false,
 ) {
   if (
     !/^[A-Z][A-Z0-9]{0,9}-[1-9]\d{0,8}$/.test(task.key) ||
@@ -99,13 +104,17 @@ export function assignment(
         "Owner · " + plan.owner,
         "Reviewer · " + (plan.reviewer || "Unknown"),
         "Required skills · " + (plan.skills || "Unknown"),
-        "Prerequisites · " + (plan.prerequisites.map(p => p.key + " done").join(", ") || "None"),
+        "Prerequisites · " + (plan.prerequisites.map(p => p.key + (workerHandoff ? " handed off or done" : " done")).join(", ") || "None"),
         "Acceptance check · " + plan.acceptance,
         "Workspace practice v1 · Use the main workspace unless separate context is needed. Compare checkout paths before parallel work. Use one writer per task and checkout. Review in a separate context. Require a manual preview and start or explicit approval of a managed plan. Keep private evidence off the board. Record verified checks and unfinished work at handoff. Keep core actions accessible without graphics. Stop on uncertainty.",
         ...(plan.workspacePractice ? ["Project instructions · " + plan.workspacePractice] : []),
         ...(plan.practice ? ["Selected practice v1 · " + plan.practice] : []),
       ] : []),
       "Stay within your role even if the brief is broader. Do not delegate. Return evidence, limitations and next steps. Only move the task to review if the work is ready and board updates are authorized.",
+      ...(workerHandoff && plan ? [
+        "Managed handoff enabled. Do not change board status. Only after meeting acceptance checks, stopping all work and resolving blockers, end your final reply with these two lines. Replace the brackets with a specific check and result. Omit the signal on failure, unresolved findings or uncertainty. This releases the checkout for the next approved worker. Do not resume work.",
+        "Evidence: [check and result]\n" + handoffSignal(task.key, plan.revision, plan.step),
+      ] : []),
     ].join("\n\n"),
   };
 }

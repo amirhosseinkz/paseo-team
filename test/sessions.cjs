@@ -41,6 +41,7 @@ function render(t, changes = {}, sessions = [session, session]) {
   const navigation = { openAgent: t.mock.fn() };
   const { Sessions } = load("Sessions.tsx", {
     "./activity": activity,
+    "./visual": load("visual.ts"),
     react: { useState: () => [0, () => {}], useEffect: () => {} },
     "react-native": { Pressable: "Pressable", Text: "Text", View: "View" },
     "@getpaseo/plugin/client": {
@@ -118,6 +119,7 @@ function desk(changes = {}, locked = false) {
   const opened = [];
   const { Office } = load("Office.tsx", {
     "./activity": activity,
+    "./visual": load("visual.ts"),
     react: {
       ...require("react"),
       useMemo: (fn) => fn(),

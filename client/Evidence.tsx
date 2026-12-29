@@ -131,8 +131,8 @@ export function Evidence({ task, projectId, workspaceId, directory, theme, disab
           }} />
       </View>
       {open && (
-        <>
-          <Text style={ink}>
+        <View style={{ gap: 12, minWidth: 0, padding: 14, borderRadius: 14, backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border }}>
+          <Text style={{ ...ink, lineHeight: 21 }}>
             This local review clears when you close the task. Use a clean checkout and confirm the tested commit independently. Keep private details out of shared evidence.
           </Text>
           {context && (
@@ -163,7 +163,7 @@ export function Evidence({ task, projectId, workspaceId, directory, theme, disab
                     maxLength={key === "revision" ? 64 : 320} editable={!locked}
                     onChangeText={value => edit({ [key]: value })}
                     onFocus={() => mark(key)} onBlur={() => mark("")}
-                    style={{ ...ink, minHeight: 46, padding: 10, borderRadius: 8, borderWidth: 2,
+                    style={{ ...ink, lineHeight: 21, minHeight: 46, padding: 12, borderRadius: 10, borderWidth: 2,
                       backgroundColor: c.surface0, borderColor: focus === key ? c.foreground : c.border }} />
                 </View>
               ))}
@@ -195,7 +195,7 @@ export function Evidence({ task, projectId, workspaceId, directory, theme, disab
               )}
             </View>
           )}
-        </>
+        </View>
       )}
     </View>
   );

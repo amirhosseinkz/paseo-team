@@ -230,8 +230,9 @@ function Picker({
           borderColor: focused === key
             ? (chosen ? colors.accentForeground : colors.foreground)
             : "transparent",
-          padding: 10,
-          borderRadius: 8,
+          paddingHorizontal: 12,
+          paddingVertical: 10,
+          borderRadius: 10,
           opacity: blocked ? 0.55 : 1,
           backgroundColor: chosen ? colors.accent : colors.surface2,
         }}
@@ -247,10 +248,11 @@ function Picker({
     );
   }
 
-  const row = { flexDirection: "row", flexWrap: "wrap", gap: 6 } as const;
-  const ink = { color: colors.foreground };
+  const row = { flexDirection: "row", flexWrap: "wrap", gap: 8, minWidth: 0 } as const;
+  const ink = { color: colors.foreground, lineHeight: 21 };
+  const label = { color: colors.foreground, fontWeight: "700" as const, lineHeight: 20 };
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 12, minWidth: 0, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface1 }}>
       {planning.error && <Text accessibilityRole="alert" style={ink}>{planning.error}</Text>}
       {proposed && (
         <Text style={ink}>
@@ -259,7 +261,7 @@ function Picker({
           {"\n"}{targetMismatch ? "Match the confirmed plan or edit it and confirm again." : "Review the selected target before starting."}
         </Text>
       )}
-      <Text style={ink}>Agent role</Text>
+      <Text style={label}>Agent role</Text>
       <View style={row}>
         {(Object.keys(roles) as Role[]).map((r) =>
           button(
@@ -276,7 +278,7 @@ function Picker({
       <Text style={ink}>
         {roles[role]} The role guides the prompt. Host permissions still apply.
       </Text>
-      <Text style={ink}>Provider on {host.label}</Text>
+      <Text style={label}>Provider on {host.label}</Text>
       <View style={row}>
         {providers.map((p) =>
           button(
@@ -300,7 +302,7 @@ function Picker({
       </View>
       {selected && (
         <>
-          <Text style={ink}>Model</Text>
+          <Text style={label}>Model</Text>
           <View style={row}>
             {selected.models.map((m) =>
               button(
@@ -330,16 +332,18 @@ function Picker({
         })}
       {preview && (
         <>
-          <Text selectable style={ink}>
-            {preview.title}
-            {"\n"}
-            {preview.config.provider}
-            {"\n"}
-            {cwd}
-          </Text>
-          <Text selectable style={ink}>
-            {preview.prompt}
-          </Text>
+          <View style={{ gap: 8, minWidth: 0, padding: 12, borderRadius: 12, backgroundColor: colors.surface0, borderWidth: 1, borderColor: colors.border }}>
+            <Text selectable style={ink}>
+              {preview.title}
+              {"\n"}
+              {preview.config.provider}
+              {"\n"}
+              {cwd}
+            </Text>
+            <Text selectable style={ink}>
+              {preview.prompt}
+            </Text>
+          </View>
           <View style={row}>
             <Text style={ink}>
               Starting creates a session, attaches it to this task and requests

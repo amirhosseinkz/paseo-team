@@ -6,6 +6,7 @@ import {
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
 import { activity, inScope, sessionTitle } from "./activity";
+import { chrome, ring } from "./visual";
 
 type Props = Pick<PluginScreenProps, "theme" | "host" | "navigation"> & {
   workspaceId: string;
@@ -23,6 +24,7 @@ function SessionRow({
   agent: Agent;
   now: number;
 }) {
+  const [focused, setFocused] = useState(false);
   const session = useAgent(agent);
   if (!session || session.id !== agent.id) return null;
   const item = activity(session, host.id, workspaceId, now);
@@ -66,7 +68,10 @@ function SessionRow({
       accessible
       accessibilityRole={navigation ? "button" : "text"}
       accessibilityHint={navigation ? "Opens the original thread" : undefined}
+      accessibilityState={{ disabled: !navigation }}
       disabled={!navigation}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       onPress={() =>
         navigation?.openAgent({ serverId: host.id, agentId: agent.id })
       }
@@ -75,11 +80,13 @@ function SessionRow({
         alignItems: "center",
         gap: 10,
         minHeight: 52,
+        minWidth: 0,
         paddingVertical: 10,
-        paddingHorizontal: 4,
-        borderBottomWidth: 1,
-        borderColor: c.border,
+        paddingHorizontal: 8,
+        borderRadius: 12,
+        borderBottomWidth: 0,
         backgroundColor: pressed ? c.surface2 : "transparent",
+        ...ring(focused, c.foreground, "transparent"),
       })}
     >
       <View
@@ -87,12 +94,12 @@ function SessionRow({
           width: 32,
           height: 32,
           borderRadius: 11,
-          backgroundColor: "#203754",
+          backgroundColor: chrome.raised,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <Text style={{ color: "#83eaca", fontWeight: "700" }}>
+        <Text style={{ color: chrome.mint, fontWeight: "700" }}>
           {item.name
             .split(" ")
             .map((x) => x[0])

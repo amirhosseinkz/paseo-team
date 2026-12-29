@@ -283,10 +283,10 @@ export const managed = defineRpc({
     projectId, workspaceId: projectId, directory: text(4096).min(1),
     action: z.enum(["approve", "status", "pause", "resume", "stop"]),
     runId: z.string().uuid().optional(),
-    scope: z.strictObject({ plan: managedPlan, tasks: z.array(task).min(1).max(50) }).optional(),
+    scope: z.strictObject({ workerHandoff: z.boolean().optional(), plan: managedPlan, tasks: z.array(task).min(1).max(50) }).optional(),
   }),
   output: z.object({
-    runId: z.string().uuid().optional(), revision: z.number(), completed: z.number(),
+    workerHandoff: z.boolean().optional(), runId: z.string().uuid().optional(), revision: z.number(), completed: z.number(),
     keys: z.array(key), state: z.enum(["idle","running","paused","held","stopped","complete"]),
     message: z.string(), threadId: z.string().optional(),
   }),

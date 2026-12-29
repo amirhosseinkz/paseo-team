@@ -8,10 +8,11 @@ import {
 
 import type { CapacityReport } from "../shared/board";
 import { reportTime } from "./capacity";
+import { band, chrome, darkShell } from "./visual";
 
-const mint = "#83f1ca";
-const navy = "#11243a";
-const ice = "#e4f1ff";
+const mint = chrome.mint;
+const navy = chrome.navy;
+const ice = chrome.ice;
 
 export type AttentionItem = {
   space: WorkspaceRef;
@@ -53,10 +54,9 @@ function FilterButton({
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 10,
-        borderWidth: focus ? 3 : 1,
-        borderColor: focus && !selected ? mint : ice,
-        backgroundColor: selected ? mint : "transparent",
         justifyContent: "center",
+        backgroundColor: selected ? mint : "transparent",
+        ...band(focus, focus && !selected ? mint : ice, ice),
       }}
     >
       <Text
@@ -179,6 +179,9 @@ function AttentionRow({
         borderColor: c.border,
         backgroundColor: c.surface1,
         gap: 8,
+        borderLeftWidth: 4,
+        borderLeftColor: open.permissions > 0 ? chrome.amber : chrome.danger,
+        minWidth: 0,
       }}
     >
       <Pressable
@@ -344,7 +347,10 @@ export function AttentionInbox({
         const next = Math.round(event.nativeEvent.layout.width);
         setWidth((current) => (current === next ? current : next));
       }}
-      style={{ gap: 12, padding: narrow ? 12 : 16, borderRadius: 16, backgroundColor: navy, minWidth: 0 }}
+      style={{
+        ...darkShell(narrow ? 12 : 16),
+        backgroundColor: navy,
+      }}
     >
       {ranked.map((item) => (
         <Probe key={rowKey(item)} host={host} item={item} report={report} />
@@ -360,8 +366,18 @@ export function AttentionInbox({
           : "Checking attention"}
       </Text>
       {view === "All" && exhausted.length > 0 && (
-        <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
-          <Text style={{ color: "#ffd078", fontWeight: "700" }}>Quota exhausted on this host</Text>
+        <View
+          accessibilityLiveRegion="polite"
+          style={{
+            gap: 6,
+            padding: 12,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: chrome.amber,
+            backgroundColor: "#1c3048",
+          }}
+        >
+          <Text style={{ color: chrome.amberSoft, fontWeight: "700" }}>Quota exhausted on this host</Text>
           {exhausted.map((r, i) => (
             <Text key={i} style={{ color: ice }}>{r.provider} · {reportTime(r)}</Text>
           ))}

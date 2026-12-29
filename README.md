@@ -87,7 +87,7 @@ Only **Start assignment** requests a session. Team Kit checks the reviewed task 
 
 ### Checkout ownership
 
-New Team Kit starts reserve the host directory by filesystem identity. For Git checkouts, subdirectories share the nearest worktree root. Other directories use their own identity. The host checks the reservation again on Start. A new assignment can reuse a claimed checkout only after attachment is confirmed and the previous session reports closed with no background work. A crash during reservation can leave a guard in place requiring operator review.
+New Team Kit starts reserve the host directory by filesystem identity. For Git checkouts, subdirectories share the nearest worktree root. Other directories use their own identity. The host checks the reservation again on Start. By default a new assignment can reuse a claimed checkout only after attachment is confirmed and the previous session reports closed with no background work. An explicitly approved [worker handoff](docs/HELP.md#managed-execution) can also release an idle worker within the same plan. A crash during reservation can leave a guard in place requiring operator review.
 
 Check for sessions launched before this upgrade or outside Team Kit separately. Team Kit cannot prevent an independent launch or someone reopening a closed thread. See [checkout recovery](docs/HELP.md#checkout-reserved).
 

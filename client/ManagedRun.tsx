@@ -16,11 +16,14 @@ export function ManagedRun({ plan, tasks, writable, Button, theme, projectId, wo
   const [error, report] = useState("");
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
+  const [details, toggleDetails] = useState(false);
   const target = { projectId, workspaceId, directory };
   const { ordered } = reviewPlan(plan);
   const linked = ordered.map(s => tasks.find(t => t.key === s.boardKey));
+  const [workerHandoff, setHandoff] = useState(false);
+  useEffect(() => setHandoff(false), [plan, projectId, workspaceId, directory]);
   const approval = managed.input.safeParse({ ...target, action: "approve", runId: status?.runId,
-    scope: { plan, tasks: linked } });
+    scope: { plan, tasks: linked, workerHandoff } });
   // Only the preview projects prerequisites as done. The host checks real
   // completion and fresh revisions before each dispatch.
   const scope = approval.success ? approval.data.scope : undefined;
@@ -31,7 +34,7 @@ export function ManagedRun({ plan, tasks, writable, Button, theme, projectId, wo
         !selected.provider.trim() || selected.provider.includes("/") || !selected.model.trim()) return;
     const { brief } = planForTask(plan, task.key, scope.tasks.map(t => ({ ...t, status: "done" })));
     if (!brief) return;
-    const prompt = assignment(task, selected.provider, selected.model, selected.role, brief).prompt;
+    const prompt = assignment(task, selected.provider, selected.model, selected.role, brief, workerHandoff).prompt;
     if (prompt.length <= 16000 && !unsafeNote(prompt)) return prompt;
   }) : [];
   const ready = previews.length > 0 && previews.every(Boolean);
@@ -61,26 +64,49 @@ export function ManagedRun({ plan, tasks, writable, Button, theme, projectId, wo
   const ink = { color: theme.colors.foreground };
   const active = status && ["running","held","paused"].includes(status.state);
   if (!active && !plan.confirmed && !error && !status?.runId) return null;
-  return <View style={{ gap: 12, padding: 14, borderRadius: 14, backgroundColor: theme.colors.surface1 }}>
-    <Text accessibilityRole="header" style={{ ...ink, fontSize: 18, fontWeight: "700" }}>Managed execution</Text>
-    <Text selectable style={ink}>{workspaceId} · {directory}</Text>
-    {status?.runId && <Text accessibilityLiveRegion="polite" style={ink}>
-      Revision {status.revision} · {status.state} · {status.completed}/{status.keys.length} done
-      {"\n"}{status.keys.join(" → ")} · {status.message} {status.threadId}
+  const c = theme.colors;
+  const label = active ? "Queue progress" : "Managed execution";
+  return <View style={{ gap: 12, padding: 16, borderRadius: 16, backgroundColor: c.surface1,
+    borderWidth: 1, borderColor: c.border, minWidth: 0 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+      <Text accessibilityRole="header" style={{ ...ink, fontSize: 19, fontWeight: "700" }}>{label}</Text>
+      <Text style={{ ...ink, fontWeight: "600", padding: 8, borderRadius: 8, backgroundColor: c.surface0 }}>
+        {status?.runId ? status.state : ready ? "Ready for approval" : "Setup"}
+      </Text>
+    </View>
+    {status?.runId && <>
+      <Text accessibilityLiveRegion="polite" style={ink}>
+        Revision {status.revision} · {status.state} · {status.completed}/{status.keys.length} steps complete{status.workerHandoff ? " · worker handoff enabled" : ""}
+      </Text>
+      <View style={{ height: 6, backgroundColor: c.border, borderRadius: 4 }}>
+        <View style={{ height: 6, borderRadius: 4, backgroundColor: c.foreground,
+          width: (100 * status.completed / Math.max(1, status.keys.length)) + "%" as `${number}%` }} />
+      </View>
+      <Text selectable style={ink}>{status.keys.join(" → ")}{"\n"}{status.message}</Text>
+    </>}
+    {!!error && <Text accessibilityRole="alert" style={ink}>{error}</Text>}
+    {active && <Text style={ink}>Pause and stop block future starts. Sessions already starting or running continue.</Text>}
+    <Button label={details ? "Hide execution rules" : "Execution rules"} expanded={details}
+      action={() => toggleDetails(!details)} />
+    {details && <Text selectable style={ink}>
+      By default each session must close and its task reach Done before the next start. The queue checks low quota every minute.
+      Missing or stale reports put the run on hold. Each window needs more than 10% remaining.
+      Edits leave approved work unchanged. Restarting the plugin ends approval.
+      {status?.threadId ? "\nSession · " + status.threadId : ""}
     </Text>}
-    <Text style={ink}>Pause and stop prevent future starts. Sessions already starting or running continue.
-      Edits do not change an approved run. Server restart ends approval.</Text>
-    {!!error && <Text style={ink}>{error}</Text>}
     {!busy && status && (active ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       {status.state === "running" ? <Button label="Pause" action={() => void request("pause")} /> :
         <Button label="Resume approved run" action={() => void request("resume")} />}
       <Button label="Stop queue" action={() => void request("stop")} />
     </View> : plan.confirmed && <>
-      <Text style={ink}>Link each step to a Ready task and specify this workspace ID, role, provider and model.
-        For independent review add a reviewer step depending on the work with a different recognized provider. Provider charges may apply.
-        Each session must close and its task reach Done before the next start.</Text>
+      <Text selectable style={ink}>{workspaceId} · {directory}</Text>
+      {!ready && <Text style={ink}>Link each step to a Ready task. Specify this workspace ID, role, provider and model.
+        For independent review, add a reviewer step after the work with a different recognized provider.</Text>}
       {ready && <>
-        <Text style={ink}>Each start needs a fresh quota report with more than 10% left in every window. At or below that reserve the queue checks again once a minute. Missing reports put the run on hold.</Text>
+        <Text style={ink}>Review each prompt before approving. Sessions run in order and may incur provider charges.</Text>
+        <Button label={workerHandoff ? "Disable worker handoff" : "Enable worker handoff"}
+          selected={workerHandoff} action={() => { expand(undefined); setHandoff(!workerHandoff); }} />
+        {workerHandoff && <Text style={ink}>An idle worker’s explicit signal and self-reported evidence can release the checkout for the next step. Tasks stay open. Do not resume earlier sessions during the run.</Text>}
         {ordered.map((s,i) => <View key={s.id} style={{ gap: 6, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: 10 }}>
           <Text style={{ ...ink, fontWeight: "700" }}>{s.boardKey} · {linked[i]?.title}</Text>
           <Text style={ink}>{s.role} · {s.provider}/{s.model}{"\n"}{linked[i]?.updatedAt}</Text>
@@ -88,7 +114,7 @@ export function ManagedRun({ plan, tasks, writable, Button, theme, projectId, wo
             action={() => expand(expanded === s.id ? undefined : s.id)} />
           {expanded === s.id && <Text selectable style={ink}>{previews[i]}</Text>}
         </View>)}
-        <Button label={"Approve and run revision " + plan.revision + " · " + ordered.length + (ordered.length === 1 ? " task" : " tasks")}
+        <Button primary label={"Approve and run revision " + plan.revision + " · " + ordered.length + (ordered.length === 1 ? " task" : " tasks")}
           action={() => void request("approve")} />
       </>}
     </>)}

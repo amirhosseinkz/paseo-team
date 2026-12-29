@@ -2,7 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { assess } from "../shared/review";
 import { unsafeNote, reviewPlan, planForTask } from "../shared/plan";
-import { assignment } from "../shared/flow";
+import { assignment, handoffSignal } from "../shared/flow";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, open, unlink, rmdir, rename, realpath, stat, lstat } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -255,8 +255,15 @@ export function registerBoard(
     return { space, path, owner };
   }
 
+  // Only this live run can recognize a released idle session. Retain all
+  // such owners in the durable claim so restarts require closure again.
+  type Handoff = {
+    released: Map<string, { taskId: string; key: string; revision: string; proof: string }>;
+    recheck: () => Promise<void>;
+    started: (revision: string) => void;
+  };
   async function reservation(
-    paseo: Host, owner: string, q: Target,
+    paseo: Host, owner: string, q: Target, handoff?: Handoff,
   ): Promise<CheckoutStatus> {
     let raw: string;
     try {
@@ -272,6 +279,7 @@ export function registerBoard(
       taskId: z.string().min(1),
       key: checkoutStatus.output.shape.owner.unwrap().shape.key,
       role: startAssignment.input.shape.role,
+      predecessors: z.array(z.string().uuid()).max(49).optional(),
     }).parse(JSON.parse(raw));
     const reserved = (reason: "delivery" | "background" | "session"): CheckoutStatus => {
       if (prior.projectId !== q.projectId || prior.workspaceId !== q.workspaceId)
@@ -290,7 +298,20 @@ export function registerBoard(
     const a = agent.current();
     if (!a || a.id !== prior.threadId || a.workspaceId !== prior.workspaceId)
       return { state: "unknown" };
-    if (a.status !== "closed") return reserved("session");
+    for (const id of prior.predecessors ?? []) {
+      if (handoff?.released.has(id) && prior.projectId === q.projectId && prior.workspaceId === q.workspaceId) continue;
+      const handle = paseo.agents.ref(id);
+      await handle.refresh();
+      const previous = handle.current();
+      if (previous?.id !== id || previous.workspaceId !== prior.workspaceId ||
+          previous.status !== "closed" || previous.backgroundWork?.count !== 0) return reserved("session");
+    }
+    if (a.status !== "closed") {
+      const release = handoff?.released.get(prior.threadId);
+      if (a.status !== "idle" || prior.projectId !== q.projectId || prior.workspaceId !== q.workspaceId ||
+          release?.taskId !== prior.taskId || release.key !== prior.key || a.labels?.role !== prior.role)
+        return reserved("session");
+    }
     if (a.backgroundWork?.count !== 0) return reserved("background");
     return { state: "available" };
   }
@@ -448,8 +469,22 @@ export function registerBoard(
     ["grok", "Grok"], ["copilot", "Copilot"], ["opencode", "OpenCode"],
     ["kimi", "Kimi"], ["deepseek", "DeepSeek"],
   ]);
+  // Exact IDs from the local usage plugin. Never borrow another Codex account's quota.
+  const usageSources = new Map([
+    ["codex-second", "second-codex-usage"],
+    ["codex-original", "codex-primary-reset-credits"],
+    ["codex-tractor", "codex-tractor-usage"],
+  ]);
+  async function usage(paseo: Host) {
+    const result = await paseo.providers.listUsage();
+    // Paseo 0.22 can report only the oldest timestamp across the snapshot.
+    // A source-specific timestamp always takes precedence, including stale data.
+    return result.providers.map(p => ({
+      ...p, fetchedAt: p.fetchedAt ?? result.fetchedAt,
+    }));
+  }
   async function reports(paseo: Host) {
-    const { providers } = await paseo.providers.listUsage();
+    const providers = await usage(paseo);
     const result = [];
     const now = Date.now();
     for (const p of providers) {
@@ -464,7 +499,7 @@ export function registerBoard(
       if (!window) continue;
       const seconds = window.durationSeconds;
       result.push({
-        provider: publicNames.get(p.providerId) ?? "Other provider",
+        provider: publicNames.get(p.providerId) ?? ([...usageSources.values()].includes(p.providerId) ? "Codex" : "Other provider"),
         remaining: window.remainingPct,
         interval: seconds && Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null,
         reset: window.resetsAt ? new Date(window.resetsAt).toISOString() : null,
@@ -488,7 +523,7 @@ export function registerBoard(
     }),
   );
   // A receipt precedes the irreversible call. Keep it across disconnects until Tasks confirms attachment.
-  async function start(input: unknown, paseo: Host, gate?: (owner: string, taskId: string) => Promise<void>) {
+  async function start(input: unknown, paseo: Host, gate?: (owner: string, taskId: string) => Promise<() => boolean>, handoff?: Handoff) {
       const q = startAssignment.input.parse(input);
       return exclusive(q.task.key, async () => {
         const project = await resolve(q.projectId, true);
@@ -506,7 +541,7 @@ export function registerBoard(
           t.status !== q.task.status
         )
           throw Error();
-        const spec = assignment(t, q.provider, q.model, q.role, q.plan);
+        const spec = assignment(t, q.provider, q.model, q.role, q.plan, !!handoff);
         if (unsafeNote(spec.prompt) || spec.prompt !== q.preview) throw Error();
         const threadId = randomUUID();
         await mkdir(receiptDir, { recursive: true, mode: 0o700 });
@@ -515,26 +550,40 @@ export function registerBoard(
         const guard = owner + ".lock";
         await mkdir(guard, { mode: 0o700 });
         let space;
+        let authorized: (() => boolean) | undefined;
         try {
-          if ((await reservation(paseo, owner, q)).state !== "available") throw Error();
+          if ((await reservation(paseo, owner, q, handoff)).state !== "available") throw Error();
           const board = await resolve(q.projectId, true);
           if (board.id !== project.id) throw Error();
           for (const prerequisite of q.plan?.prerequisites ?? []) {
             const dependency = await lookup(board, prerequisite.key);
             const { task } = dependency;
-            if (task.idea || task.status !== "done" || task.updatedAt !== prerequisite.updatedAt ||
+            const released = handoff && [...handoff.released.values()].some(r =>
+              r.key === task.key && r.taskId === task.id && r.revision === task.updatedAt && task.status === "in_progress");
+            if (task.idea || (!released && task.status !== "done") || task.updatedAt !== prerequisite.updatedAt ||
                 await pending(task.id) || await transferBlocked(dependency)) throw Error();
           }
           const latest = await lookup(board, t.key);
           if (latest.task.id !== t.id || latest.task.updatedAt !== t.updatedAt ||
               latest.task.status !== t.status || latest.task.idea ||
               latest.taskThreads?.length !== 0 || await transferBlocked(latest) ||
-              assignment(latest.task, q.provider, q.model, q.role, q.plan).prompt !== q.preview)
+              assignment(latest.task, q.provider, q.model, q.role, q.plan, !!handoff).prompt !== q.preview)
             throw Error();
           const fresh = await checkout(paseo, q);
           if (fresh.owner !== owner || fresh.path !== target.path) throw Error();
           space = fresh.space;
-          await gate?.(owner, t.id);
+          authorized = await gate?.(owner, t.id);
+          await handoff?.recheck();
+          if (authorized) {
+            const current = await resolve(q.projectId, true);
+            if (current.id !== board.id) throw Error();
+            const check = await lookup(current, t.key);
+            if (check.task.id !== t.id || check.task.idea || check.task.status !== "todo" ||
+                check.task.updatedAt !== t.updatedAt || check.task.stage !== q.task.stage ||
+                check.task.title !== t.title || check.task.description !== t.description ||
+                check.taskThreads?.length !== 0 || await transferBlocked(check) ||
+                (await checkout(paseo,q)).owner !== owner || !authorized()) throw Error();
+          }
           const fd = await open(file(t.id), "wx", 0o600);
           try {
             await fd.writeFile(threadId);
@@ -547,6 +596,7 @@ export function registerBoard(
           try {
             await claim.writeFile(JSON.stringify({
               threadId, workspaceId: q.workspaceId, projectId: q.projectId,
+              predecessors: handoff ? [...handoff.released.keys()] : undefined,
               taskId: t.id, key: t.key, revision: t.updatedAt, role: q.role,
             }));
             await claim.sync();
@@ -561,6 +611,7 @@ export function registerBoard(
         }
         let linked = false;
         try {
+          if (authorized && !authorized()) throw Error();
           const created = await space.agents.create({
             ...spec,
             agentId: threadId,
@@ -597,13 +648,16 @@ export function registerBoard(
             throw Error();
           linked = true;
           await unlink(file(t.id));
+          let revision = confirmed.task.updatedAt;
           if (confirmed.task.status === t.status && !confirmed.task.idea) {
             const updated = result.parse(
               await call("update", t.key, "--status=in_progress"),
             ).task;
+            revision = updated.updatedAt;
             if (updated.id !== t.id || updated.status !== "in_progress")
               throw Error();
           } else if (confirmed.task.status !== "in_progress") throw Error();
+          handoff?.started(revision);
           return { threadId, state: "linked" as const };
         } catch {
           return {
@@ -982,6 +1036,36 @@ export function registerBoard(
     const { owner } = await checkout(paseo,q);
     const ids = new Map<string,string>();
     const completedThreads: string[] = [];
+    const released: Handoff["released"] = new Map();
+    let startedRevision: string | undefined;
+    // Hash the final reply locally. Never forward a worker transcript or
+    // accept a board comment, quoted prompt, tool result or earlier turn.
+    async function proof(id: string, step: Scope["plan"]["steps"][number]) {
+      const handle = paseo.agents.ref(id);
+      const page = await handle.timeline.refetch({ direction: "tail", limit: 1, projection: "projected" });
+      const entry = page.entries.at(-1);
+      if (page.agentId !== id || page.hasNewer !== false || page.gap || page.staleCursor ||
+          page.reset || !entry?.turnId || entry.item.type !== "assistant_message" ||
+          entry.provider !== step.provider || entry.seqEnd !== page.window.maxSeq) return;
+      const lines = entry.item.text.trimEnd().split(/\r?\n/);
+      const evidence = lines.at(-2) ?? "";
+      if (lines.at(-1) !== handoffSignal(step.boardKey, plan.revision, step.id) ||
+          !/^Evidence: [^\s\[].{10,498}\S$/.test(evidence) || unsafeNote(evidence)) return;
+      const queue = await handle.queue.list({ timeout: 5000 });
+      const a = await verifiedAgent(paseo,q.projectId,q.workspaceId,id);
+      if (queue.held !== false || !Array.isArray(queue.items) || queue.items.length ||
+          a.status !== "idle" || a.activeTurn || a.nextTurnPending || a.lastError ||
+          a.attentionReason === "error" || a.attentionReason === "permission" ||
+          a.waitingOn || a.localWaitingOn || a.backgroundWork?.count !== 0 ||
+          a.backgroundWork.runningCount || a.backgroundWork.heartbeatCount ||
+          !Array.isArray(a.pendingPermissions) || a.pendingPermissions.length ||
+          a.labels?.task !== step.boardKey || a.labels.role !== step.role ||
+          a.provider !== step.provider || a.model !== step.model || a.cwd !== q.directory ||
+          page.agent?.id !== id || page.agent.status !== "idle" ||
+          a.updatedAt !== page.agent.updatedAt || !a.updatedAt || !a.lastUserMessageAt ||
+          !(Date.parse(entry.timestamp) >= Date.parse(a.lastUserMessageAt))) return;
+      return digest(JSON.stringify([page.epoch, entry.turnId, entry.seqEnd, a.updatedAt, entry.item.text]));
+    }
     for (const step of ordered) {
       const approved = tasks.find(t => t.key === step.boardKey);
       if (!approved || approved.status !== "todo" || step.workspace !== q.workspaceId) throw Error();
@@ -1002,7 +1086,7 @@ export function registerBoard(
       ids.set(approved.key,data.task.id);
     }
     if (disposed || runs.get(key) !== old) throw Error();
-    const status: ManagedStatus = { runId: randomUUID(), revision: plan.revision,
+    const status: ManagedStatus = { workerHandoff: scope.workerHandoff, runId: randomUUID(), revision: plan.revision,
       completed: 0, keys: ordered.map(s => s.boardKey), state: "running", message: "Checking scope" };
     const run: Run = { status, busy: false, advance };
     runs.set(key,run);
@@ -1024,13 +1108,24 @@ export function registerBoard(
               await pending(t.id) || await transferBlocked(data)) throw Error();
           if (i < status.completed) {
             const previous = completedThreads[i];
-            if (t.status !== "done" || t.updatedAt !== task.updatedAt ||
+            const release = released.get(previous);
+            const closedFallback = release && t.status === "done";
+            if ((!closedFallback && (t.status !== task.status || t.updatedAt !== task.updatedAt)) ||
                 data.taskThreads?.length !== 1 || data.taskThreads[0].taskId !== t.id ||
                 data.taskThreads[0].workspaceId !== q.workspaceId ||
                 data.taskThreads[0].threadId !== previous) throw Error();
+            if (release && !closedFallback) {
+              if (await proof(previous,step) !== release.proof) throw Error();
+              continue;
+            }
             const writer = await verifiedAgent(paseo, q.projectId, q.workspaceId, previous, true);
             if (writer.status !== "closed" || writer.backgroundWork?.count !== 0 ||
                 writer.labels?.task !== t.key || writer.labels.role !== step.role) throw Error();
+            if (closedFallback) {
+              released.delete(previous);
+              task.status = "done";
+              task.updatedAt = t.updatedAt;
+            }
             continue;
           }
           if (status.threadId) {
@@ -1042,10 +1137,16 @@ export function registerBoard(
             if (agent.labels?.task !== t.key || agent.labels.role !== step.role) throw Error();
             if (disposed || status.state !== "running") return;
             if (t.status !== "done" || agent.status !== "closed" || agent.backgroundWork?.count !== 0) {
-              status.message = t.key + " · waiting for Done and a closed session";
-              return;
+              status.message = t.key + (scope.workerHandoff
+                ? " · waiting for verified worker handoff or Done and closure"
+                : " · waiting for Done and a closed session");
+              if (!scope.workerHandoff || t.status !== "in_progress" || agent.status !== "idle") return;
+              if (t.updatedAt !== startedRevision) throw Error();
+              const signal = await proof(status.threadId, step);
+              if (!signal || disposed || status.state !== "running") return;
+              released.set(status.threadId, { taskId: t.id, key: t.key, revision: t.updatedAt, proof: signal });
             }
-            task.status = "done";
+            task.status = t.status;
             task.updatedAt = t.updatedAt;
             completedThreads.push(status.threadId);
             status.completed++;
@@ -1054,17 +1155,21 @@ export function registerBoard(
           }
           if (t.status !== "todo" || t.updatedAt !== task.updatedAt || data.taskThreads?.length !== 0) throw Error();
           if (disposed || status.state !== "running") return;
-          const { brief } = planForTask(plan,t.key,tasks);
+          const { brief } = planForTask(plan,t.key,tasks.map(item =>
+            completedThreads.some(id => released.get(id)?.key === item.key)
+              ? { ...item, status: "done" } : item));
           if (!brief) throw Error();
           const { provider, model, role } = step;
-          const preview = assignment(task,provider,model,role,brief).prompt;
+          const preview = assignment(task,provider,model,role,brief,scope.workerHandoff).prompt;
           status.message = "Checking " + t.key;
           const result = await start({ projectId:q.projectId, workspaceId:q.workspaceId,
             directory:q.directory, task, provider, model, role, plan:brief, preview },paseo,
             async (actual,id) => {
               if (actual !== owner || id !== t.id) throw Error();
               reason = "Quota unavailable, stale or at reserve for " + t.key;
-              const matches = (await paseo.providers.listUsage()).providers.filter(p => p.providerId === provider);
+              const source = usageSources.get(provider);
+              const matches = (await usage(paseo)).filter(p =>
+                p.providerId === provider || p.providerId === source);
               const p = matches[0];
               const now = Date.now();
               const age = now - Date.parse(p?.fetchedAt ?? "");
@@ -1078,15 +1183,36 @@ export function registerBoard(
                 reason = t.key + " · quota at reserve. Checking again in one minute.";
                 throw Error();
               }
-              reason = "Check delivery and checkout receipts for " + t.key;
-            });
+              const expires = Math.min(now + 300000 - age,
+                ...p.windows.map(w => w.resetsAt ? Date.parse(w.resetsAt) : Infinity));
+              reason = "Check task revision, quota and delivery receipts for " + t.key;
+              return () => !disposed && status.state === "running" && Date.now() < expires;
+            }, scope.workerHandoff ? {
+              released, started: revision => { startedRevision = revision; },
+              async recheck() {
+                reason = "Check worker handoff, ownership and board revisions.";
+                for (const [id, release] of released) {
+                  const prior = plan.steps.find(s => s.boardKey === release.key)!;
+                  const current = await lookup(project, release.key);
+                  const link = current.taskThreads?.[0];
+                  if (current.task.id !== release.taskId || current.task.idea ||
+                      current.task.updatedAt !== release.revision || current.task.status !== "in_progress" ||
+                      current.taskThreads?.length !== 1 || link?.threadId !== id ||
+                      link.taskId !== release.taskId || link.workspaceId !== q.workspaceId ||
+                      await pending(release.taskId) || await transferBlocked(current) ||
+                      await proof(id,prior) !== release.proof) throw Error();
+                }
+                if (disposed || status.state !== "running") throw Error();
+                reason = "Check delivery and checkout receipts for " + t.key;
+              },
+            } : undefined);
           status.threadId = result.threadId;
           if (result.state !== "linked") throw Error();
           status.message = t.key + " · dispatched";
           return;
         }
         if (status.state === "running") status.state = "complete";
-        status.message = "All linked tasks completed";
+        status.message = released.size ? "Plan finished. Review open tasks and sessions." : "All linked tasks completed";
       } catch {
         if (status.state === "running") {
           if (!waitingForQuota) status.state = "held";

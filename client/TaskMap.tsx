@@ -2,23 +2,14 @@ import { buildTaskMap, progress, type TaskMapModel } from "../shared/taskMap";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { BoardTask } from "../shared/board";
+import { chrome, ring, statusColor } from "./visual";
 
-const navy = "#102337";
-const ink = "#e4f1ff";
-const mint = "#83f1ca";
-const rail = "#3d5c78";
-const card = "#173049";
-const track = "#0c1928";
-
-const statusColor: Record<BoardTask["status"], string> = {
-  backlog: "#a0adc4",
-  todo: "#cee1f7",
-  in_progress: "#79bfff",
-  on_hold: "#ffc16f",
-  in_review: "#c2abff",
-  done: mint,
-  canceled: "#efaab8",
-};
+const navy = chrome.ink;
+const ink = chrome.ice;
+const mint = chrome.mint;
+const rail = chrome.line;
+const card = chrome.card;
+const track = chrome.track;
 
 const statusLabel: Record<BoardTask["status"], string> = {
   backlog: "Backlog",
@@ -51,6 +42,7 @@ function Chip({
   onPress: () => void;
   primary?: boolean;
 }) {
+  const [focused, setFocused] = useState(false);
   return (
     <Pressable
       accessibilityRole="button"
@@ -58,16 +50,20 @@ function Chip({
       accessibilityState={{ disabled, expanded }}
       disabled={disabled}
       onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       style={({ pressed }) => ({
         flexGrow: 1,
         flexBasis: 140,
+        minWidth: 0,
         minHeight: 44,
         paddingHorizontal: 12,
         borderRadius: 10,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: primary ? mint : "#203854",
+        backgroundColor: primary ? mint : chrome.raised,
         opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+        ...ring(focused, primary ? navy : mint),
       })}
     >
       <Text style={{ color: primary ? navy : ink, fontWeight: "700", fontSize: 13 }}>
@@ -117,7 +113,7 @@ function Branch({
           padding: 12,
           gap: 8,
           borderWidth: 1,
-          borderColor: "#2c4a66",
+          borderColor: chrome.edge,
           minWidth: 0,
         }}
       >
@@ -146,7 +142,7 @@ function Branch({
         >
           <View style={{ width: (pct + "%") as `${number}%`, height: 6, backgroundColor: mint }} />
         </View>
-        <Text style={{ color: "#b7cbe0", fontSize: 12, lineHeight: 18 }}>
+        <Text style={{ color: chrome.mist, fontSize: 12, lineHeight: 18 }}>
           {score.done} of {score.total} done
           {task.stage ? "  ·  " + task.stage : ""}
           {noteText ? "  ·  " + noteText : ""}

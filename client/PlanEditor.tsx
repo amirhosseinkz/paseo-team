@@ -3,6 +3,7 @@ import { Text, TextInput, View } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { playbooks } from "../shared/flow";
 import { newStep, revise, confirmPlan, reviewPlan, type Plan, type Step } from "../shared/plan";
+import { chrome } from "./visual";
 
 type Props = {
   projectPractice?: string;
@@ -66,8 +67,8 @@ export function PlanEditor({ projectPractice, plan, save, theme, Button }: Props
           onBlur={() => mark("")}
           multiline={label === "Project instructions" || label === "Practice instructions" || label === "Plan goal" || label === "Acceptance check"}
           maxLength={500}
-          style={{ ...ink, backgroundColor: c.surface0, padding: 10, minHeight: 46,
-            borderRadius: 8, borderWidth: 2, borderColor: focus === label ? c.foreground : c.border }}
+          style={{ ...ink, backgroundColor: c.surface0, padding: 12, minHeight: 46,
+            borderRadius: 10, borderWidth: 2, borderColor: focus === label ? c.foreground : c.border, maxWidth: "100%" }}
         />
       </View>
     );
@@ -81,7 +82,7 @@ export function PlanEditor({ projectPractice, plan, save, theme, Button }: Props
         )}
       </View>
       {open && (
-        <View style={{ backgroundColor: c.surface1, borderRadius: 14, padding: 14, gap: 12 }}>
+        <View style={{ backgroundColor: c.surface1, borderRadius: 16, padding: 16, gap: 12, borderWidth: 1, borderColor: c.border, minWidth: 0 }}>
           <Text accessibilityRole="header" style={heading}>Team plan</Text>
           <Text style={ink}>
             Local to this screen. Confirming a plan never creates tasks or starts agents.
@@ -103,13 +104,14 @@ export function PlanEditor({ projectPractice, plan, save, theme, Button }: Props
                 const column = { flexGrow: 1, flexBasis: 250, minWidth: 0, gap: 5 };
                 return (
                   <View key={s.id} style={{
-                    borderTopWidth: 1, borderColor: c.border, paddingVertical: 12,
-                    flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 16,
+                    borderWidth: 1, borderColor: c.border, borderRadius: 12, padding: 12,
+                    backgroundColor: c.surface0, minWidth: 0,
+                    flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 12,
                   }}>
                     <View style={column}>
                       <View style={row}>
-                        <Text style={{ backgroundColor: "#162338", color: "#83f1ca",
-                          fontWeight: "700", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}>
+                        <Text style={{ backgroundColor: chrome.navy, color: chrome.mint,
+                          fontWeight: "700", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
                           Step {s.id}
                         </Text>
                         {!!s.boardKey && <Text style={{ ...ink, fontWeight: "600" }}>{s.boardKey}</Text>}
@@ -165,7 +167,7 @@ export function PlanEditor({ projectPractice, plan, save, theme, Button }: Props
               <Text style={ink}>Each step needs a title, owner and acceptance check. Other blanks appear as unknown.</Text>
               <View style={{ ...row, alignItems: "flex-start", gap: 12 }}>
                 {fields.map(([key, label]) => (
-                  <View key={key} style={{ flexGrow: 1, flexBasis: 290, minWidth: 0 }}>
+                  <View key={key} style={{ flexGrow: 1, flexBasis: 220, minWidth: 0 }}>
                     {field(label, step[key], text => patch({ [key]: text }))}
                   </View>
                 ))}
