@@ -39,3 +39,11 @@ Use **Hide plan** to return to the dashboard. Each workspace keeps its own draft
 Enter an existing **Board task key** on a step. Each linked prerequisite needs a completed task on the same board. Pick a practice such as **Use Verify** and edit its instructions as needed. Version 1 practices guide the prompt. They grant no permissions.
 
 After confirming, open the linked task. Match any proposed role, workspace ID, provider ID and model ID to the actual selection. Blank proposals leave those decisions to the person preparing the assignment. The preview includes the plan revision, prerequisite keys, acceptance check and practice text. Editing a plan clears its preview. The host checks completed prerequisites again when you choose **Start assignment**. Refresh if a prerequisite changes.
+
+## Capacity and quota
+
+Open **Capacity** to see the lowest valid remaining percentage for each reporting provider on this host. The interval, report time and reset time come from Paseo Usage. Missing details stay unknown. Reports disappear five minutes after collection or at reset, whichever comes first. Refresh the dashboard to request a new reading.
+
+The chooser shows a host quota notice when a linked project is present and Paseo Usage reports zero remaining. A report below one percent can still be positive. Check the original account in Paseo Usage before deciding which work is affected. Team Kit does not infer a task, account or model from a provider limit.
+
+Record the last verified revision, checks, unfinished work and next step in the affected task’s handoff. Confirm the previous session and background work have stopped before replacing the writer. Leave uncertain deliveries on hold.

@@ -487,12 +487,18 @@ test("capacity excludes stale, ambiguous and unavailable reports and account det
     status: "available",
     account: "private",
     fetchedAt: new Date().toISOString(),
-    windows: [{ remainingPct: 83 }, { remainingPct: 9 }],
+    windows: [
+      { remainingPct: 83 }, { remainingPct: 9, durationSeconds: 18000 },
+      { remainingPct: -1 }, { remainingPct: 101 }, { remainingPct: NaN },
+      { remainingPct: 0, resetsAt: "invalid" }, { remainingPct: 0, resetsAt: "2020-01-01T00:00:00Z" },
+    ],
   };
   const providers = [
     report,
     { ...report, providerId: "old", fetchedAt: "2020-01-01T00:00:00Z" },
     { ...report, providerId: "absent", status: "error" },
+    { ...report, providerId: "codex", windows: [{ remainingPct: 0, label: "private" }] },
+    { ...report, providerId: "private@example.test", windows: [{ remainingPct: 0.2 }] },
     ...Array(2).fill({ ...report, providerId: "duplicate" }),
   ];
   const rows = await handlers.get(rpc.capacity)(
@@ -500,8 +506,14 @@ test("capacity excludes stale, ambiguous and unavailable reports and account det
     { paseo: { providers: { listUsage: async () => ({ providers }) } } },
   );
   assert.deepEqual(rows, [
-    { provider: "demo", remaining: 9, reset: null, at: report.fetchedAt },
+    { provider: "Other provider", remaining: 9, reset: null, at: report.fetchedAt, interval: 18000 },
+    { provider: "Codex", remaining: 0, reset: null, at: report.fetchedAt, interval: null },
+    { provider: "Other provider", remaining: 0.2, reset: null, at: report.fetchedAt, interval: null },
   ]);
+  const quota = handlers.get(rpc.quotaAlerts);
+  const host = { paseo: { providers: { listUsage: async () => ({ providers }) } } };
+  assert.deepEqual(await quota({ projects: [projectId, projectId] }, host), [rows[1]]);
+  assert.deepEqual(await quota({ projects: ["unlinked"] }, host), []);
 });
 test("session readings omit private fields and reject other workspaces", async () => {
   const handlers = new Map();

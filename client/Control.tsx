@@ -7,6 +7,7 @@ import {
   type AgentRef,
 } from "@getpaseo/plugin/client";
 import { sessionMetrics, capacity, type BoardTask } from "../shared/board";
+import { useReports, reportTime } from "./capacity";
 import { TaskMap } from "./TaskMap";
 import { inScope, sessionTitle } from "./activity";
 const ink = "#e4f1ff",
@@ -130,12 +131,6 @@ export function Linker({
     </View>
   );
 }
-type Report = {
-  provider: string;
-  remaining: number;
-  reset: string | null;
-  at: string;
-};
 function Metrics({
   agent,
   scope,
@@ -154,6 +149,7 @@ function Metrics({
     a && a.id === agent.id && inScope(a, scope.host, scope.workspace);
   useEffect(() => {
     if (!valid) return;
+    set("Loading…");
     let active = true;
     get({ projectId, workspaceId: scope.workspace, threadId: agent.id }).then(
       (r) => {
@@ -180,7 +176,7 @@ function Metrics({
     return () => {
       active = false;
     };
-  }, [valid, scope.workspace, projectId, agent.id, stamp]);
+  }, [valid, scope.host, scope.workspace, projectId, agent.id, stamp]);
   if (!valid) return null;
   return (
     <View
@@ -212,24 +208,11 @@ export function Control({
   stamp: number;
 }) {
   const [view, set] = useState("");
-  const [reports, save] = useState<Report[]>([]);
   const get = useRpc(capacity);
-  useEffect(() => {
-    if (view !== "Capacity") return;
-    let current = true;
-    save([]);
-    get({ projectId }).then(
-      (r) => {
-        if (current) save(r);
-      },
-      () => {
-        if (current) save([]);
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [view, projectId, stamp]);
+  const reports = useReports(
+    view === "Capacity" ? JSON.stringify([scope.host, projectId, stamp]) : "",
+    () => get({ projectId }),
+  );
   const all = useAgents({
     hosts: [scope.host],
     where: (s) => inScope(s, scope.host, scope.workspace),
@@ -280,7 +263,7 @@ export function Control({
       {view === "Capacity" && (
         <>
           <Text style={{ color: ink }}>
-            Lowest remaining allowance per provider · recent reports only
+            This host · Lowest reported allowance per provider. Check Paseo Usage for account and model limits.
           </Text>
           {!reports.length && (
             <Text style={{ color: ink }}>
@@ -288,15 +271,13 @@ export function Control({
               assigning.
             </Text>
           )}
-          {reports.map((r) => (
-            <View key={r.provider} style={{ gap: 4 }}>
+          {reports.map((r, i) => (
+            <View key={i} style={{ gap: 4 }}>
               <Text style={{ color: ink }}>
                 {sessionTitle(r.provider, "Provider")} ·{" "}
-                {Math.floor(r.remaining)}% left
-                {r.reset
-                  ? " · resets " + new Date(r.reset).toLocaleString()
-                  : ""}
+                {r.remaining > 0 && r.remaining < 1 ? "<1" : Math.floor(r.remaining)}% left
               </Text>
+              <Text style={{ color: ink }}>{reportTime(r)}</Text>
               <View style={{ height: 6, backgroundColor: "#3f5970" }}>
                 <View
                   style={{

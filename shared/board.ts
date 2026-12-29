@@ -128,8 +128,15 @@ export const capacity = defineRpc({
       remaining: z.number().min(0).max(100),
       reset: z.string().nullable(),
       at: z.string(),
+      interval: z.number().int().positive().nullable(),
     }),
   ),
+});
+export type CapacityReport = z.infer<typeof capacity.output>[number];
+export const quotaAlerts = defineRpc({
+  name: "team.board.quota",
+  input: z.strictObject({ projects: z.array(projectId).min(1).max(5000) }),
+  output: capacity.output,
 });
 export const sessionMetrics = defineRpc({
   name: "team.board.metrics",

@@ -178,8 +178,16 @@ export const useRpc = (rpc) => async (q) => {
       return [];
     case "metrics":
       return { inputTokens: 120, totalCostUsd: 0 };
+    case "quota":
+      return window.inboxCase ? [{
+        provider: "Demo", remaining: 0, at: new Date().toISOString(),
+        interval: 18000, reset: new Date(Date.now() + 180000).toISOString(),
+      }] : [];
     case "capacity":
-      return [{ provider: "Demo", remaining: 12, reset: null }];
+      return [
+        { provider: "Demo", remaining: 12, reset: null, at: new Date().toISOString(), interval: 18000 },
+        { provider: "Other provider", remaining: 0.25, reset: null, at: new Date().toISOString(), interval: null },
+      ];
     case "list":
       if (window.boardAccess)
         return { access: window.boardAccess, prefix: "", stages: [], tasks: [], hasMore: false };

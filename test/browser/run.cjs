@@ -405,6 +405,10 @@ async function checkInbox(browser, width) {
   });
   await page.addScriptTag({ content: script });
   const inbox = page.getByLabel("Attention", { exact: true });
+  const quota = inbox.getByText("Quota exhausted on this host", { exact: true });
+  await quota.waitFor();
+  assert.equal(await quota.count(), 1);
+  await inbox.getByText(/Demo · Paseo Usage.*5h window.*resets/).waitFor();
   const counts = inbox.getByText("2 permissions · 1 error", { exact: true });
   const permission = inbox.getByRole("button", {
     name: /^Open thread Confirm changes, Permission/,
@@ -699,7 +703,9 @@ async function checkInbox(browser, width) {
   await page.getByText("1 running", { exact: true }).waitFor();
   const before = await page.evaluate(() => window.liveSnapshot);
   // No host updates. The older error expires first, then the permission.
+  await quota.waitFor();
   await page.clock.fastForward(239000);
+  await quota.waitFor({ state: "detached" });
   await inbox.getByText("2 permissions · 0 errors", { exact: true }).waitFor();
   await page.clock.fastForward(62000);
   await inbox.waitFor({ state: "hidden" });
@@ -1223,6 +1229,8 @@ async function checkPicker(browser, width) {
       await click("Show room");
       await click("Capacity");
       await p.getByText(/12% left/).waitFor();
+      await p.getByText(/<1% left/).waitFor();
+      await p.getByText(/Paseo Usage.*5h window.*reset unknown/).waitFor();
       await click("Review queue");
       await p
         .getByText(/DEMO-2.*Thread links/)

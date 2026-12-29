@@ -11,7 +11,8 @@ import {
   type WorkspaceRef,
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
-import { boardShow } from "../shared/board";
+import { useReports } from "./capacity";
+import { boardShow, quotaAlerts } from "../shared/board";
 import { activity, inScope, sessionTitle } from "./activity";
 import { AttentionInbox } from "./AttentionInbox";
 
@@ -470,6 +471,12 @@ export function Projects({
           projectName: group.title || "Project",
         });
     }
+  const quota = useRpc(quotaAlerts);
+  const projects = [...new Set(Array.from(locations.values(), v => v.projectId))].sort();
+  const exhausted = useReports(
+    online && projects.length ? JSON.stringify([host.id, projects]) : "",
+    () => quota({ projects }),
+  );
   const refs = useAgents({
     hosts: [host.id],
     where: (agent) =>
@@ -644,10 +651,11 @@ export function Projects({
             Host offline. Reconnect in Paseo to see current activity.
           </Text>
         )}
-        {online && inbox.size > 0 && (
+        {online && (inbox.size > 0 || exhausted.length > 0) && (
           <View style={{ gap: 8 }}>
             <AttentionInbox
               {...{ host, theme, enter }}
+              exhausted={exhausted}
               items={Array.from(inbox.values())}
             />
           </View>

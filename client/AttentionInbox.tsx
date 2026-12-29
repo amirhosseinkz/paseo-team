@@ -6,6 +6,9 @@ import {
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
 
+import type { CapacityReport } from "../shared/board";
+import { reportTime } from "./capacity";
+
 const mint = "#83f1ca";
 const navy = "#11243a";
 const ice = "#e4f1ff";
@@ -228,11 +231,13 @@ export function AttentionInbox({
   host,
   theme,
   items,
+  exhausted,
   enter,
 }: {
   host: PluginScreenProps["host"];
   theme: PluginScreenProps["theme"];
   items: readonly AttentionItem[];
+  exhausted: CapacityReport[];
   enter: (workspaceId: string, projectId: string) => void;
 }) {
   const [width, setWidth] = useState(0);
@@ -354,7 +359,18 @@ export function AttentionInbox({
             phrase(errorTotal, "error", "errors")
           : "Checking attention"}
       </Text>
-      {settled && !permissions.length && !errors.length && (
+      {view === "All" && exhausted.length > 0 && (
+        <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
+          <Text style={{ color: "#ffd078", fontWeight: "700" }}>Quota exhausted on this host</Text>
+          {exhausted.map((r, i) => (
+            <Text key={i} style={{ color: ice }}>{r.provider} · {reportTime(r)}</Text>
+          ))}
+          <Text style={{ color: ice }}>
+            Check Paseo Usage for the affected account. Record unfinished work and verified checks in the task handoff. Confirm the previous writer stopped before replacing it.
+          </Text>
+        </View>
+      )}
+      {settled && !permissions.length && !errors.length && !exhausted.length && (
         <Text style={{ color: ice, fontSize: 15, lineHeight: 21 }}>No attention on this host.</Text>
       )}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

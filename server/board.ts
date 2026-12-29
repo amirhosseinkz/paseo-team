@@ -17,6 +17,7 @@ import {
   startAssignment,
   sessionMetrics,
   capacity,
+  quotaAlerts,
   attachThread,
   deskLinks,
   boardPrefix,
@@ -333,36 +334,50 @@ export function registerBoard(
       return sessionMetrics.output.parse(a.lastUsage ?? {});
     }),
   );
+  // Provider identifiers and window labels can include private account names.
+  const publicNames = new Map([
+    ["codex", "Codex"], ["codex-original", "Codex"], ["codex-tractor", "Codex"],
+    ["codex-second", "Codex"], ["claude", "Claude"], ["gemini", "Gemini"],
+    ["grok", "Grok"], ["copilot", "Copilot"], ["opencode", "OpenCode"],
+    ["kimi", "Kimi"], ["deepseek", "DeepSeek"],
+  ]);
+  async function reports(paseo: Host) {
+    const { providers } = await paseo.providers.listUsage();
+    const result = [];
+    const now = Date.now();
+    for (const p of providers) {
+      if (p.status !== "available" || !p.fetchedAt ||
+          providers.filter(v => v.providerId === p.providerId).length !== 1) continue;
+      const age = now - Date.parse(p.fetchedAt);
+      if (!(age >= 0 && age < 300000)) continue;
+      const window = p.windows.filter(w =>
+        typeof w.remainingPct === "number" && w.remainingPct >= 0 && w.remainingPct <= 100 &&
+        (w.resetsAt == null || Date.parse(w.resetsAt) > now)
+      ).sort((a, b) => a.remainingPct! - b.remainingPct!)[0];
+      if (!window) continue;
+      const seconds = window.durationSeconds;
+      result.push({
+        provider: publicNames.get(p.providerId) ?? "Other provider",
+        remaining: window.remainingPct,
+        interval: seconds && Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null,
+        reset: window.resetsAt ? new Date(window.resetsAt).toISOString() : null,
+        at: new Date(p.fetchedAt).toISOString(),
+      });
+    }
+    return capacity.output.parse(result);
+  }
   server.handle(capacity, (input, { paseo }) =>
     guarded(async () => {
       await resolve(capacity.input.parse(input).projectId);
-      const { providers } = await paseo.providers.listUsage();
-      const result = [];
-      for (const p of providers) {
-        if (
-          p.status !== "available" ||
-          !p.fetchedAt ||
-          providers.filter((v) => v.providerId === p.providerId).length !== 1
-        )
-          continue;
-        const age = Date.now() - Date.parse(p.fetchedAt);
-        if (!(age >= 0 && age < 300000)) continue;
-        const window = p.windows
-          .filter(
-            (w) =>
-              w.remainingPct != null &&
-              (!w.resetsAt || Date.parse(w.resetsAt) > Date.now()),
-          )
-          .sort((a, b) => a.remainingPct! - b.remainingPct!)[0];
-        if (window)
-          result.push({
-            provider: p.providerId,
-            remaining: window.remainingPct,
-            reset: window.resetsAt ?? null,
-            at: p.fetchedAt,
-          });
-      }
-      return capacity.output.parse(result);
+      return reports(paseo);
+    }),
+  );
+  server.handle(quotaAlerts, (input, { paseo }) =>
+    guarded(async () => {
+      const ids = new Set(quotaAlerts.input.parse(input).projects);
+      const boards = directory.parse(await call("project", "list")).projects;
+      if (!boards.some(b => b.linkedBbProjectId && ids.has(b.linkedBbProjectId))) return [];
+      return (await reports(paseo)).filter(r => r.remaining === 0);
     }),
   );
   // A receipt precedes the irreversible call. Keep it across disconnects until Tasks confirms attachment.
