@@ -677,6 +677,14 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
   prerequisite.updatedAt = task.updatedAt;
   await assert.rejects(run(rpc.startAssignment, { ...plannedRequest, preview: spec.prompt }));
   assert.equal(count, 0);
+  const transfer = path.join(dir, require("node:crypto").createHash("sha256").update(task.id).digest("hex") + ".transfer");
+  fs.mkdirSync(transfer + ".lock");
+  await assert.rejects(session()(rpc.startAssignment, plannedRequest));
+  fs.rmdirSync(transfer + ".lock");
+  fs.writeFileSync(transfer, "unconfirmed");
+  await assert.rejects(session()(rpc.startAssignment, plannedRequest));
+  assert.equal(count, 0);
+  fs.unlinkSync(transfer);
   const both = await Promise.allSettled([
     run(rpc.startAssignment, plannedRequest),
     run(rpc.startAssignment, plannedRequest),
@@ -873,16 +881,17 @@ test("owner approval rechecks every linked writer and never changes a session", 
   } };
   const q = { projectId, key, updatedAt: task.updatedAt };
   let submission = crypto.randomUUID();
+  const draft = key + " · Handoff\nNext step: Verify\nTask revision · " + task.updatedAt +
+    "\nApproved next owner · Reviewer";
   const check = async () => {
-    const result = await handlers.get(rpc.writerStatus)({ ...q, workspaceId, directory: dir }, host);
+    const result = await handlers.get(rpc.writerStatus)({ ...q, body: draft, workspaceId, directory: dir }, host);
     if (result.submission) submission = result.submission;
     return result.state;
   };
-  const post = () => handlers.get(rpc.boardComment)({
+  const post = (text = draft) => handlers.get(rpc.boardComment)({
     ...q, approvedOwner: "Reviewer",
     approval: { workspaceId, directory: dir, submission, independentWritersStopped: true },
-    body: key + " · Handoff\nNext step: Verify\nTask revision · " + task.updatedAt +
-      "\nApproved next owner · Reviewer\nSubmission · " + submission,
+    body: text + "\nSubmission · " + submission,
   }, host);
   assert.equal(await check(), "open");
   await assert.rejects(post());
@@ -904,6 +913,10 @@ test("owner approval rechecks every linked writer and never changes a session", 
   assert.equal(await check(), "pending");
   await assert.rejects(post());
   fs.unlinkSync(receipt);
+  assert.deepEqual(writes, []);
+  assert.equal(await check(), "stopped");
+  await assert.rejects(post(draft.replace("Verify", "Deploy")));
+  await assert.rejects(post());
   assert.deepEqual(writes, []);
   assert.equal(await check(), "stopped");
   taskThreads.pop();
@@ -1017,6 +1030,13 @@ test("release decisions require the reviewed scope, current HEAD and one-use app
   const send = (q, preview) => invoke(rpc.releaseDecision, { ...q,
     approval: preview && { confirmed: true, submission: preview.submission } });
   let q = await request();
+  const interrupted = await send(q);
+  const transfer = path.join(dir, ".receipts", crypto.createHash("sha256").update(task.id).digest("hex") + ".transfer");
+  fs.writeFileSync(transfer, "unconfirmed");
+  await assert.rejects(send(q, interrupted));
+  await assert.rejects(request());
+  fs.unlinkSync(transfer);
+  await assert.rejects(send(q, interrupted));
   const changed = await send(q);
   assert.equal(changed.state, "preview");
   draft.scope = "All clients";

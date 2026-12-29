@@ -311,7 +311,7 @@ export function registerBoard(
     const project = await resolve(q.projectId);
     const data = await lookup(project, q.key);
     if (data.task.updatedAt !== q.updatedAt || data.task.idea ||
-        await pending(data.task.id) || !data.taskThreads || data.taskThreads.length > 50)
+        await pending(data.task.id) || await transferBlocked(data) || !data.taskThreads || data.taskThreads.length > 50)
       throw Error();
     const target = await checkout(paseo, q);
     const { stdout } = await execute("git", ["rev-parse", "--verify", "HEAD^{commit}"], {
@@ -374,7 +374,8 @@ export function registerBoard(
       try {
         const fresh = await lookup(project, task.key);
         if (fresh.task.id !== task.id || fresh.task.updatedAt !== q.updatedAt ||
-            fresh.task.idea || membership(fresh) !== membership(data) || await pending(task.id)) throw Error();
+            fresh.task.idea || membership(fresh) !== membership(data) || await pending(task.id) ||
+            await transferBlocked(fresh)) throw Error();
         try {
           const previous = await readFile(path, "utf8");
           const match = fresh.comments.find(c => c.taskId === task.id && digest(c.body.trim()) === previous);
@@ -518,14 +519,15 @@ export function registerBoard(
           const board = await resolve(q.projectId, true);
           if (board.id !== project.id) throw Error();
           for (const prerequisite of q.plan?.prerequisites ?? []) {
-            const { task } = await lookup(board, prerequisite.key);
+            const dependency = await lookup(board, prerequisite.key);
+            const { task } = dependency;
             if (task.idea || task.status !== "done" || task.updatedAt !== prerequisite.updatedAt ||
-                await pending(task.id)) throw Error();
+                await pending(task.id) || await transferBlocked(dependency)) throw Error();
           }
           const latest = await lookup(board, t.key);
           if (latest.task.id !== t.id || latest.task.updatedAt !== t.updatedAt ||
               latest.task.status !== t.status || latest.task.idea ||
-              latest.taskThreads?.length !== 0 ||
+              latest.taskThreads?.length !== 0 || await transferBlocked(latest) ||
               assignment(latest.task, q.provider, q.model, q.role, q.plan).prompt !== q.preview)
             throw Error();
           const fresh = await checkout(paseo, q);
@@ -853,6 +855,9 @@ export function registerBoard(
   }
   // An unresolved post survives client reload and plugin restart. A matching
   // comment must include the unique submission ID in the reviewed body.
+  async function transferBlocked(data: z.infer<typeof detail>) {
+    return existsSync(transferPath(data.task.id) + ".lock") || await heldTransfer(data);
+  }
   async function heldTransfer(data: z.infer<typeof detail>) {
     try {
       const hash = await readFile(transferPath(data.task.id), "utf8");
@@ -862,20 +867,21 @@ export function registerBoard(
       throw e;
     }
   }
-  const reviews = new Map<string, { key: string; scope: string; revision: string; links: string; at: number }>();
+  const reviews = new Map<string, { key: string; scope: string; revision: string; links: string; bodyDigest: string; at: number }>();
   server.handle(writerStatus, async (input, { paseo }): Promise<z.infer<typeof writerStatus.output>> => {
     try {
       const q = writerStatus.input.parse(input);
       const project = await resolve(q.projectId, true);
       const data = await lookup(project, q.key);
       if (data.task.updatedAt !== q.updatedAt) return { state: "unknown" };
-      if (await heldTransfer(data)) return { state: "pending" };
+      if (await transferBlocked(data)) return { state: "pending" };
       const state = await checkWriters(paseo, project, data, q);
       if (state !== "stopped") return { state };
       const submission = randomUUID();
       for (const [id, r] of reviews)
         if (Date.now() - r.at >= 300000 || reviews.size >= 100) reviews.delete(id);
       reviews.set(submission, {
+        bodyDigest: digest(q.body + "\nSubmission · " + submission),
         key: data.task.id, revision: q.updatedAt, links: membership(data),
         scope: JSON.stringify([q.projectId, q.workspaceId, q.directory]), at: Date.now(),
       });
@@ -897,7 +903,7 @@ export function registerBoard(
         if (approvedOwner && approval) {
           const reviewed = reviews.get(approval.submission);
           reviews.delete(approval.submission);
-          if (!reviewed || reviewed.key !== task.id || reviewed.revision !== updatedAt ||
+          if (!reviewed || reviewed.bodyDigest !== digest(body) || reviewed.key !== task.id || reviewed.revision !== updatedAt ||
               reviewed.scope !== JSON.stringify([projectId, approval.workspaceId, approval.directory]) ||
               reviewed.links !== membership(data) || Date.now() - reviewed.at >= 300000 ||
               !body.startsWith(key + " · Handoff\n") || body.split(marker).length !== 2 ||

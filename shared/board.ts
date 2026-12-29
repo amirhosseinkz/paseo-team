@@ -110,7 +110,7 @@ const writerReview = z.strictObject({ projectId, key, updatedAt: z.iso.datetime(
 const writerScope = z.strictObject({ workspaceId: projectId, directory: text(4096).min(1) });
 export const writerStatus = defineRpc({
   name: "team.board.writers",
-  input: writerReview.extend(writerScope.shape),
+  input: writerReview.extend({ ...writerScope.shape, body }),
   output: z.strictObject({
     state: z.enum(["stopped", "open", "pending", "unknown"]),
     submission: z.string().uuid().optional(),

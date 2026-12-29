@@ -105,3 +105,7 @@ A lost reply blocks a second start for that task in every workspace, including a
 4. If the session is missing, closed, in another workspace or inconsistent with the task history, leave the hold in place. Ask the host operator to reconcile the original records. Never delete a receipt or start a replacement to test delivery.
 
 An acknowledged link resolves delivery only. Check session status and background work separately before any transfer.
+
+### When an ownership change is on hold
+
+An approval applies once to the exact handoff text, next owner and task revision. Edit the draft and review it again if any detail changes. An in-progress or uncertain transfer blocks a new assignment, use of that task as a completed prerequisite and release review. Inspect the original thread and compare the full posted comment including its submission ID. A missing thread link or a board status change cannot clear the hold.

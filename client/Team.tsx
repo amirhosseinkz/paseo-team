@@ -458,12 +458,13 @@ function Dashboard(
     () => quota({ projects: [projectId] }),
   );
   const ownerName = answers ? nextOwner.trim() : "";
-  const note = answers && task
+  const draft = answers && task
     ? handoffBody(task.key, answers) + (checkpoint ? "\n" + checkpoint : "") +
       "\nTask revision · " + (approvedRevision || task.updatedAt) + (ownerName
-      ? "\nApproved next owner · " + ownerName + (submission ? "\nSubmission · " + submission : "")
+      ? "\nApproved next owner · " + ownerName
       : "")
     : plainNote;
+  const note = ownerName && submission ? draft + "\nSubmission · " + submission : draft;
   const lock = useRef(false),
     seq = useRef(0);
   const request = useRef(list);
@@ -615,6 +616,7 @@ function Dashboard(
     void run(async () => {
       confirmIndependent(false);
       const { state, submission } = await checkWriters({
+        body: draft,
         projectId, key: task.key, updatedAt: task.updatedAt,
         workspaceId: id, directory: props.directory,
       });
@@ -1195,7 +1197,7 @@ function Dashboard(
                 <Button
                   label="Edit handoff"
                   disabled={busy}
-                  action={() => review("")}
+                  action={() => { setSubmission(""); verifyRevision(""); confirmIndependent(false); review(""); }}
                 />
               )}
             </>
