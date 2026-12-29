@@ -1062,3 +1062,114 @@ test("release decisions require the reviewed scope, current HEAD and one-use app
   assert.equal((await send(q)).state, "recorded");
   assert.equal(calls, 1);
 });
+
+for (const automatic of [true, false]) test(automatic
+  ? "managed timer advances once per completed task and stops at the end of scope"
+  : "managed approval freezes scope, gates quota and serializes independent review across holds", async t => {
+  const fs = require("node:fs");
+  const directory = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "managed-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const workspaceId = "w";
+  const target = { projectId, workspaceId, directory };
+  const tasks = [{ ...task }, { ...task, key: "A2-2", id: "review" }];
+  const threads = [[], []];
+  const agents = new Map();
+  let remainingPct = 0, lose = false;
+  const host = { paseo: {
+    providers: { listUsage: async () => ({ providers: ["codex","claude"].map(providerId => ({
+      providerId, status: "available", fetchedAt: new Date().toISOString(), windows: [{ remainingPct }],
+    })) }) },
+    agents: { ref: id => ({ refresh: async () => {}, current: () => agents.get(id) }) },
+    workspaces: { ref: () => ({
+      directory, refresh: async () => {}, current: () => ({ id: workspaceId, projectId }),
+      agents: { create: async ({agentId:id, labels}) => {
+        agents.set(id, { id, labels, workspaceId, status:"running", backgroundWork:{ count:0 } });
+        if (lose) throw Error();
+        return {id};
+      } },
+    }) },
+  }};
+  const cli = async ([cmd,k,,threadId]) => {
+    if (cmd === "project") return { projects:[project] };
+    const i = tasks.findIndex(a => a.key === k);
+    if (cmd === "show") return { task: tasks[i], taskThreads: threads[i], comments:[] };
+    if (cmd === "attach") return threads[i].push({ taskId:tasks[i].id, threadId, workspaceId });
+    if (cmd === "update") {
+      tasks[i].status = "in_progress";
+      return { task:tasks[i] };
+    }
+    throw Error();
+  };
+  function session() {
+    const handlers = new Map();
+    const dispose = registerBoard({ handle:(r,h) => handlers.set(r,h) },cli,directory);
+    t.after(dispose);
+    return (action,runId,scope) => handlers.get(rpc.managed)({ ...target,action,runId,scope },host);
+  }
+  const run = session();
+  const {newStep} = load("../shared/plan.ts");
+  const scope = { tasks: structuredClone(tasks), plan:{
+    revision:1, next:3, confirmed:true, goal:"Check", workspacePractice:"",
+    steps: tasks.map((a,i) => ({ ...newStep(i+1), boardKey:a.key, workspace:workspaceId,
+      owner:"Owner", title:a.title, acceptance:"Tests", model:"model", after:i?[1]:[],
+      provider:i?"claude":"codex", role:i?"reviewer":"builder" })),
+  }};
+  if (automatic) {
+    t.mock.timers.enable({ apis:["setTimeout"] });
+    remainingPct = 80;
+    const initial = await run("approve",undefined,scope);
+    assert.equal(initial.state,"running");
+    for (let i=0; i<2; i++) {
+      assert.equal(agents.size,i+1);
+      tasks[i].status = "done";
+      tasks[i].updatedAt = "2026-12-29T00:00:00Z";
+      agents.get(threads[i][0].threadId).status = "closed";
+      t.mock.timers.tick(15000);
+      for (let n=0; n<1000; n++) {
+        await new Promise(resolve => setImmediate(resolve));
+        const status = await run("status");
+        if (i === 0 ? status.threadId === threads[1][0]?.threadId && !!status.threadId :
+            status.state === "complete") break;
+      }
+    }
+    const result = await run("status");
+    assert.equal(result.completed,2);
+    assert.equal(result.state,"complete");
+    assert.equal(agents.size,2);
+    return;
+  }
+  const bad = structuredClone(scope);
+  bad.plan.steps[1].provider = "codex-second";
+  await assert.rejects(run("approve",undefined,bad));
+  const {runId,state} = await run("approve",undefined,scope);
+  assert.equal(state,"held");
+  assert.equal(agents.size,0);
+  await assert.rejects(run("approve",undefined,scope));
+  remainingPct = 80;
+  const first = await run("resume",runId);
+  assert.equal(first.state,"running");
+  assert.equal(agents.size,1);
+  await run("pause",runId);
+  tasks[0].status = "done";
+  assert.equal((await run("resume",runId)).completed,0);
+  await run("pause",runId);
+  agents.get(first.threadId).status = "closed";
+  tasks[1].updatedAt = "2026-12-29T00:00:00Z";
+  assert.equal((await run("resume",runId)).state,"held");
+  assert.equal(agents.size,1);
+  tasks[1].updatedAt = task.updatedAt;
+  lose = true;
+  const review = await run("resume",runId);
+  assert.equal(review.state,"held");
+  assert.equal(review.completed,1);
+  assert.equal(agents.get(review.threadId).labels.role,"reviewer");
+  assert.equal((await run("resume",runId)).state,"held");
+  assert.equal((await run("stop",runId)).state,"stopped");
+  await assert.rejects(run("resume",runId));
+  const restarted = session();
+  assert.equal((await restarted("status")).state,"idle");
+  tasks[0].status = "todo";
+  threads[0].length = 0;
+  await assert.rejects(restarted("approve",undefined,scope));
+  assert.equal(agents.size,2);
+});

@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { assess } from "../shared/review";
-import { unsafeNote } from "../shared/plan";
+import { unsafeNote, reviewPlan, planForTask } from "../shared/plan";
 import { assignment } from "../shared/flow";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, open, unlink, rmdir, rename, realpath, stat, lstat } from "node:fs/promises";
@@ -14,6 +14,7 @@ import type {
 } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import {
+  managed, type ManagedStatus,
   checkoutStatus,
   type CheckoutStatus,
   startAssignment,
@@ -410,6 +411,7 @@ export function registerBoard(
     projectId: string,
     workspaceId: string,
     threadId: string,
+    allowClosed = false,
   ) {
     const agent = paseo.agents.ref(threadId);
     const workspace = paseo.workspaces.ref(workspaceId);
@@ -425,7 +427,7 @@ export function registerBoard(
       w.projectId !== projectId ||
       a.archivedAt ||
       a.background ||
-      a.status === "closed" ||
+      (!allowClosed && a.status === "closed") ||
       w.background || w.archivingAt
     )
       throw Error();
@@ -486,8 +488,7 @@ export function registerBoard(
     }),
   );
   // A receipt precedes the irreversible call. Keep it across disconnects until Tasks confirms attachment.
-  server.handle(startAssignment, (input, { paseo }) =>
-    guarded(async () => {
+  async function start(input: unknown, paseo: Host, gate?: (owner: string, taskId: string) => Promise<void>) {
       const q = startAssignment.input.parse(input);
       return exclusive(q.task.key, async () => {
         const project = await resolve(q.projectId, true);
@@ -533,6 +534,7 @@ export function registerBoard(
           const fresh = await checkout(paseo, q);
           if (fresh.owner !== owner || fresh.path !== target.path) throw Error();
           space = fresh.space;
+          await gate?.(owner, t.id);
           const fd = await open(file(t.id), "wx", 0o600);
           try {
             await fd.writeFile(threadId);
@@ -612,8 +614,8 @@ export function registerBoard(
           };
         }
       });
-    }),
-  );
+  }
+  server.handle(startAssignment, (input, { paseo }) => guarded(() => start(input, paseo)));
   server.handle(attachThread, (input, { paseo }) =>
     guarded(async () => {
       const { projectId, threadId, workspaceId, key, updatedAt, verifyOnly } =
@@ -941,4 +943,153 @@ export function registerBoard(
       });
     }),
   );
+
+  // Approval is deliberately process-local. On restart only the durable
+  // delivery and checkout guards survive, never authority to replay a plan.
+  type Scope = NonNullable<z.infer<typeof managed.input>["scope"]>;
+  type Run = {
+    status: ManagedStatus; busy: boolean; timer?: ReturnType<typeof setTimeout>;
+    advance: () => Promise<void>;
+  };
+  const runs = new Map<string, Run>();
+  let disposed = false;
+  server.handle(managed, (input, { paseo }) => guarded(async (): Promise<ManagedStatus> => {
+    const q = managed.input.parse(input);
+    const key = JSON.stringify([q.projectId,q.workspaceId,q.directory]);
+    const old = runs.get(key);
+    if (q.action === "status") return old?.status ?? {
+      state: "idle", revision: 0, completed: 0, keys: [], message: "No active approval.",
+    };
+    if (disposed || q.runId !== old?.status.runId) throw Error();
+    if (q.action !== "approve") {
+      if (!old || ["complete","stopped"].includes(old.status.state)) throw Error();
+      if (q.action === "resume") {
+        if (old.busy || !["held","paused"].includes(old.status.state)) throw Error();
+        old.status.state = "running";
+        await old.advance();
+      } else {
+        clearTimeout(old.timer);
+        old.status.state = q.action === "pause" ? "paused" : "stopped";
+      }
+      return old.status;
+    }
+    if (!q.scope || (old && (old.busy || !["complete","stopped"].includes(old.status.state)))) throw Error();
+    const scope = q.scope;
+    const { plan, tasks } = scope;
+    const { ordered, errors } = reviewPlan(plan);
+    if (errors.length || ordered.length !== tasks.length) throw Error();
+    const board = await resolve(q.projectId,true);
+    const { owner } = await checkout(paseo,q);
+    const ids = new Map<string,string>();
+    for (const step of ordered) {
+      const approved = tasks.find(t => t.key === step.boardKey);
+      if (!approved || approved.status !== "todo" || step.workspace !== q.workspaceId) throw Error();
+      if (step.role === "reviewer") {
+        const reviewer = publicNames.get(step.provider);
+        if (!reviewer || !step.after.length) throw Error();
+        for (const id of step.after) {
+          const author = publicNames.get(plan.steps.find(s => s.id === id)!.provider);
+          if (!author || author === reviewer) throw Error();
+        }
+      }
+      const data = await lookup(board,approved.key);
+      if (data.task.idea || data.taskThreads?.length !== 0 || await pending(data.task.id) ||
+          data.task.updatedAt !== approved.updatedAt || data.task.status !== approved.status ||
+          data.task.title !== approved.title || data.task.description !== approved.description ||
+          unsafeNote(approved.title + "\n" + approved.description)) throw Error();
+      ids.set(approved.key,data.task.id);
+    }
+    if (disposed || runs.get(key) !== old) throw Error();
+    const status: ManagedStatus = { runId: randomUUID(), revision: plan.revision,
+      completed: 0, keys: ordered.map(s => s.boardKey), state: "running", message: "Checking scope" };
+    const run: Run = { status, busy: false, advance };
+    runs.set(key,run);
+    async function advance() {
+      if (disposed || run.busy || status.state !== "running") return;
+      run.busy = true;
+      let reason = "Check board revisions, links and checkout before resuming.";
+      try {
+        const project = await resolve(q.projectId,true);
+        if (project.id !== board.id || (await checkout(paseo,q)).owner !== owner) throw Error();
+        for (let i = 0; i < ordered.length; i++) {
+          const step = plan.steps.find(s => s.id === ordered[i].id)!;
+          const task = tasks.find(t => t.key === step.boardKey)!;
+          const data = await lookup(project,task.key);
+          const t = data.task;
+          if (t.id !== ids.get(t.key) || t.idea || t.title !== task.title ||
+              t.description !== task.description || t.stage !== task.stage ||
+              await pending(t.id) || await transferBlocked(data)) throw Error();
+          if (i < status.completed) {
+            if (t.status !== "done" || t.updatedAt !== task.updatedAt) throw Error();
+            continue;
+          }
+          if (status.threadId) {
+            if (data.taskThreads?.length !== 1 || data.taskThreads[0].taskId !== t.id ||
+                data.taskThreads[0].threadId !== status.threadId ||
+                data.taskThreads[0].workspaceId !== q.workspaceId ||
+                !["in_progress","in_review","done"].includes(t.status)) throw Error();
+            const agent = await verifiedAgent(paseo,q.projectId,q.workspaceId,status.threadId,true);
+            if (agent.labels?.task !== t.key || agent.labels.role !== step.role) throw Error();
+            if (disposed || status.state !== "running") return;
+            if (t.status !== "done" || agent.status !== "closed" || agent.backgroundWork?.count !== 0) {
+              status.message = t.key + " · waiting for Done and a closed session";
+              return;
+            }
+            task.status = "done";
+            task.updatedAt = t.updatedAt;
+            status.completed++;
+            delete status.threadId;
+            continue;
+          }
+          if (t.status !== "todo" || t.updatedAt !== task.updatedAt || data.taskThreads?.length !== 0) throw Error();
+          if (disposed || status.state !== "running") return;
+          const { brief } = planForTask(plan,t.key,tasks);
+          if (!brief) throw Error();
+          const { provider, model, role } = step;
+          const preview = assignment(task,provider,model,role,brief).prompt;
+          status.message = "Checking " + t.key;
+          const result = await start({ projectId:q.projectId, workspaceId:q.workspaceId,
+            directory:q.directory, task, provider, model, role, plan:brief, preview },paseo,
+            async (actual,id) => {
+              if (actual !== owner || id !== t.id) throw Error();
+              reason = "Quota unavailable, stale or at reserve for " + t.key;
+              const matches = (await paseo.providers.listUsage()).providers.filter(p => p.providerId === provider);
+              const p = matches[0];
+              const now = Date.now();
+              const age = now - Date.parse(p?.fetchedAt ?? "");
+              if (matches.length !== 1 || p.status !== "available" || !(age >= 0 && age < 300000) ||
+                  !p.windows.length || !p.windows.every(w => typeof w.remainingPct === "number" &&
+                    w.remainingPct > 10 && w.remainingPct <= 100 &&
+                    (w.resetsAt == null || Date.parse(w.resetsAt) > now))) throw Error();
+              if (disposed || status.state !== "running") throw Error();
+              reason = "Check delivery and checkout receipts for " + t.key;
+            });
+          status.threadId = result.threadId;
+          if (result.state !== "linked") throw Error();
+          status.message = t.key + " · dispatched";
+          return;
+        }
+        if (status.state === "running") status.state = "complete";
+        status.message = "All linked tasks completed";
+      } catch {
+        if (status.state === "running") {
+          status.state = "held";
+          status.message = reason;
+        }
+      } finally {
+        run.busy = false;
+        if (!disposed && status.state === "running") {
+          run.timer = setTimeout(() => void advance(), 15000);
+          run.timer.unref();
+        }
+      }
+    }
+    await advance();
+    return status;
+  }));
+  return () => {
+    disposed = true;
+    for (const run of runs.values()) clearTimeout(run.timer);
+    runs.clear();
+  };
 }
