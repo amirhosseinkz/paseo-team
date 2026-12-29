@@ -73,10 +73,19 @@ async function checkPlan(page, width) {
   await fill("Task title", "Prepare the fixture");
   await fill("Owner", "Builder");
   await fill("Acceptance check", "Fixture loads");
+  await fill("Board task key", "DEMO-3");
   await button("Add step").click();
   await fill("Task title", "Review the fixture");
   await fill("Owner", "Reviewer");
   await fill("Acceptance check", "All checks pass");
+  await fill("Board task key", "DEMO-4");
+  await fill("Proposed role", "reviewer");
+  await fill("Provider", "demo");
+  await fill("Workspace", "w");
+  await fill("Model", "m");
+  await button("Use Verify").click();
+  assert.match(await page.getByLabel("Practice instructions").inputValue(), /Review the intended revision/);
+  await fill("Practice instructions", "Compare the fixture and recorded result.");
   await button("After step 1").click();
   await button("Step 1").click();
   await button("After step 2").click();
@@ -1234,9 +1243,11 @@ async function checkPicker(browser, width) {
       await click("Review queue");
       await click("Task map");
       await checkMap(p, width);
-      await click("Reviewer");
+      await p.getByText(/Plan revision 2 · step 2/).waitFor();
       await click("demo");
       await click("Model M");
+      assert.equal(await p.getByText("Preview assignment", { exact: true }).count(), 0);
+      await click("Reviewer");
       if (width === 390) {
         for (const state of ["reserved", "locked", "unknown"]) {
           await p.evaluate(s => { window.checkoutState = s; }, state);
@@ -1251,6 +1262,9 @@ async function checkPicker(browser, width) {
         await p.evaluate(() => { window.checkoutState = "available"; });
       }
       await click("Preview assignment");
+      await p.getByText(/Confirmed plan revision 2 · step 2/).waitFor();
+      await p.getByText(/Prerequisites · DEMO-3 done/).waitFor();
+      await p.getByText(/Selected practice v1 · Compare the fixture/).waitFor();
       assert.equal(await p.evaluate(() => window.started), 0);
       if (width === 320) {
         await click("Link an existing session");

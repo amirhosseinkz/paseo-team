@@ -28,7 +28,7 @@ import { filterTasks, names, order, playbooks } from "../shared/flow";
 import { useWorkspace, type WorkspaceRef } from "@getpaseo/plugin/client";
 import { Overview } from "./Overview";
 import { PlanEditor } from "./PlanEditor";
-import { newPlan, type Plan } from "../shared/plan";
+import { credentialPatterns, newPlan, planForTask, type Plan } from "../shared/plan";
 import { Assignment } from "./Assignment";
 
 const mint = "#65dfc0",
@@ -339,16 +339,6 @@ function handoffBody(key: string, answers: string[]) {
     ...handoffFields.map(([label], i) => label + ": " + answers[i].trim()),
   ].join("\n");
 }
-
-// Keep the check local. Never pass a rejected draft to an RPC.
-const credentialPatterns = [
-  /\x00|-----BEGIN [^-]*PRIVATE KEY-----|:\/\/[^\s/]+@/i,
-  /\b(?:bearer\s+|basic\s+[a-z\d+/]{12,}={0,2})/i,
-  /\b(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|npm_)\S+|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/i,
-  /\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/,
-  /(?:^|[^a-z0-9])(?:password|passwd|token|secret|api[ _-]?key|authorization|cookie|sessionid)["']?\s*[:=]\s*\S/i,
-  /--(?:password|token|api-key)\s+\S/i,
-];
 
 function Dashboard(
   props: BoundProps & {
@@ -877,7 +867,8 @@ function Dashboard(
           !detail.pending &&
           (task.status === "todo" || task.status === "backlog") && (
             <Assignment
-              key={task.key + task.updatedAt}
+              key={JSON.stringify([task.key, task.updatedAt, plan.revision, plan.confirmed])}
+              planning={planForTask(plan, task.key, tasks)}
               task={task}
               space={space}
               host={host}

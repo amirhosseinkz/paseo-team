@@ -33,3 +33,9 @@ Open **Plan work** in a workspace. Enter the goal and give each step a title, an
 **Confirm plan** shows the work in dependency order. Missing details appear as **Unknown**. **Edit plan** invalidates confirmation until you confirm a new revision. Planning creates no board records or sessions.
 
 Use **Hide plan** to return to the dashboard. Each workspace keeps its own draft while this Team Kit screen is open. Closing or reloading the screen clears these local plans. Keep secrets and private evidence out of the editor.
+
+### Connect a plan to Tasks
+
+Enter an existing **Board task key** on a step. Each linked prerequisite needs a completed task on the same board. Pick a practice such as **Use Verify** and edit its instructions as needed. Version 1 practices guide the prompt. They grant no permissions.
+
+After confirming, open the linked task. Match any proposed role, workspace ID, provider ID and model ID to the actual selection. Blank proposals leave those decisions to the person preparing the assignment. The preview includes the plan revision, prerequisite keys, acceptance check and practice text. Editing a plan clears its preview. The host checks completed prerequisites again when you choose **Start assignment**. Refresh if a prerequisite changes.

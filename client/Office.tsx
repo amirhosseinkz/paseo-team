@@ -403,7 +403,7 @@ function Desk({
         >
           <Text
             numberOfLines={1}
-            style={{ color: light, fontWeight: "700", fontSize: 13 }}
+            style={{ backgroundColor: "#0a172b", color: light, fontWeight: "700", fontSize: 13 }}
           >
             {seat + 1} {a.name} · {task?.key ?? state}
           </Text>

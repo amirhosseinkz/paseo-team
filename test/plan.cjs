@@ -29,3 +29,28 @@ test("incomplete or cyclic plans never produce an executable order", () => {
     assert.equal(confirmPlan(draft).confirmed, false);
   }
 });
+
+test("linked steps require every prerequisite and reject stale edits", () => {
+  const { planForTask } = require("./shared/plan");
+  const linked = confirmPlan({ ...plan, steps: plan.steps.map(s =>
+    ({ ...s, boardKey: "APP-" + s.id, practice: "Check the fixture" })) });
+  const tasks = [1, 2, 3].map(id => ({
+    key: "APP-" + id, updatedAt: "2026-01-01T00:00:00Z", status: "done",
+  }));
+  const result = planForTask(linked, "APP-4", tasks);
+  assert.deepEqual(result.brief.prerequisites.map(t => t.key), ["APP-1", "APP-2", "APP-3"]);
+  assert.equal(result.brief.practice, "Check the fixture");
+  assert.match(planForTask(linked, "APP-4", tasks.slice(1)).error, /Step 1/);
+  tasks[0].status = "in_progress";
+  assert.match(planForTask(linked, "APP-4", tasks).error, /completed/);
+  assert.match(planForTask(revise(linked, {}), "APP-4", tasks).error, /Confirm/);
+  assert.deepEqual(planForTask(linked, "APP-5", tasks), {});
+  const duplicate = linked.steps.map(s => ({ ...s, boardKey: "APP-1" }));
+  assert.match(reviewPlan({ ...linked, steps: duplicate }).errors.join(" "), /linked twice/);
+});
+
+test("a credential-like instruction cannot enter a confirmed plan", () => {
+  const draft = { ...plan, steps: [{ ...step(1), practice: "password=synthetic" }] };
+  assert.match(reviewPlan(draft).errors.join(" "), /credentials/);
+  assert.equal(confirmPlan(draft).confirmed, false);
+});

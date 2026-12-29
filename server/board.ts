@@ -385,7 +385,7 @@ export function registerBoard(
           t.status !== q.task.status
         )
           throw Error();
-        const spec = assignment(t, q.provider, q.model, q.role);
+        const spec = assignment(t, q.provider, q.model, q.role, q.plan);
         if (spec.prompt !== q.preview) throw Error();
         const threadId = randomUUID();
         await mkdir(receiptDir, { recursive: true, mode: 0o700 });
@@ -398,11 +398,16 @@ export function registerBoard(
           if ((await reservation(paseo, owner, q)).state !== "available") throw Error();
           const board = await resolve(q.projectId, true);
           if (board.id !== project.id) throw Error();
+          for (const prerequisite of q.plan?.prerequisites ?? []) {
+            const { task } = await lookup(board, prerequisite.key);
+            if (task.idea || task.status !== "done" || task.updatedAt !== prerequisite.updatedAt ||
+                await pending(task.id)) throw Error();
+          }
           const latest = await lookup(board, t.key);
           if (latest.task.id !== t.id || latest.task.updatedAt !== t.updatedAt ||
               latest.task.status !== t.status || latest.task.idea ||
               latest.taskThreads?.length !== 0 ||
-              assignment(latest.task, q.provider, q.model, q.role).prompt !== q.preview)
+              assignment(latest.task, q.provider, q.model, q.role, q.plan).prompt !== q.preview)
             throw Error();
           const fresh = await checkout(paseo, q);
           if (fresh.owner !== owner || fresh.path !== target.path) throw Error();

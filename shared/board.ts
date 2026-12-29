@@ -143,6 +143,21 @@ export const sessionMetrics = defineRpc({
   }),
 });
 
+const planBrief = z.strictObject({
+  key,
+  revision: z.number().int().positive(),
+  step: z.number().int().positive(),
+  goal: text(500).trim().min(1),
+  title: text(500).trim().min(1),
+  owner: text(500).trim().min(1),
+  acceptance: text(500).trim().min(1),
+  reviewer: text(500),
+  skills: text(500),
+  practice: text(1000),
+  prerequisites: z.array(z.strictObject({ key, updatedAt: z.iso.datetime() })).max(49),
+});
+export type PlanBrief = z.infer<typeof planBrief>;
+
 export const startAssignment = defineRpc({
   name: "team.board.start",
   input: z.strictObject({
@@ -153,7 +168,8 @@ export const startAssignment = defineRpc({
     provider: text(160).min(1),
     model: text(320).min(1),
     role: z.enum(["builder", "lead", "designer", "tester", "reviewer"]),
-    preview: text(8000).min(1),
+    plan: planBrief.optional(),
+    preview: text(16000).min(1),
   }),
   output: z.strictObject({
     threadId: z.string().uuid(),

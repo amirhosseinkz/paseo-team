@@ -1,6 +1,19 @@
+import type { BoardTask, PlanBrief } from "./board";
+// Keep the check local. Never pass a rejected draft to an RPC.
+export const credentialPatterns = [
+  /\x00|-----BEGIN [^-]*PRIVATE KEY-----|:\/\/[^\s/]+@/i,
+  /\b(?:bearer\s+|basic\s+[a-z\d+/]{12,}={0,2})/i,
+  /\b(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|npm_)\S+|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/i,
+  /\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/,
+  /(?:^|[^a-z0-9])(?:password|passwd|token|secret|api[ _-]?key|authorization|cookie|sessionid)["']?\s*[:=]\s*\S/i,
+  /--(?:password|token|api-key)\s+\S/i,
+];
+
 export type Step = {
   id: number;
   title: string;
+  boardKey: string;
+  practice: string;
   owner: string;
   reviewer: string;
   skills: string;
@@ -21,7 +34,7 @@ export type Plan = {
 
 export function newStep(id: number): Step {
   return {
-    id, title: "", owner: "", reviewer: "", skills: "", acceptance: "",
+    id, boardKey: "", practice: "", title: "", owner: "", reviewer: "", skills: "", acceptance: "",
     after: [], provider: "", model: "", workspace: "", role: "",
   };
 }
@@ -34,12 +47,23 @@ export function reviewPlan(plan: Plan) {
   const errors: string[] = [];
   const ordered: Step[] = [];
   const steps = new Map<number, Step>();
+  const values = [plan.goal, ...plan.steps.flatMap(step => Object.values(step))];
+  if (values.some(value => typeof value === "string" && credentialPatterns.some(p => p.test(value))))
+    errors.push("Remove possible credentials from the plan.");
   if (!plan.goal.trim()) errors.push("Describe the goal.");
   if (!plan.steps.length) errors.push("Add a step.");
+  const linked = new Set<string>();
   for (const step of plan.steps) {
     const label = "Step " + step.id;
     if (steps.has(step.id)) errors.push(label + " appears twice.");
     steps.set(step.id, step);
+    const key = step.boardKey.trim();
+    if (key) {
+      if (!/^[A-Z][A-Z0-9]{0,9}-[1-9]\d{0,8}$/.test(key))
+        errors.push(label + " needs a valid task key.");
+      if (linked.has(key)) errors.push(key + " is linked twice.");
+      linked.add(key);
+    }
     if (!step.title.trim()) errors.push(label + " needs a title.");
     if (!step.owner.trim()) errors.push(label + " needs an owner.");
     if (!step.acceptance.trim()) errors.push(label + " needs an acceptance check.");
@@ -73,4 +97,34 @@ export function revise(plan: Plan, changes: Partial<Pick<Plan, "goal" | "steps" 
 export function confirmPlan(plan: Plan): Plan {
   if (plan.confirmed || reviewPlan(plan).errors.length) return plan;
   return { ...plan, confirmed: true, revision: plan.revision + 1 };
+}
+
+// Resolve only a confirmed, explicitly linked step against this project's board.
+export function planForTask(
+  plan: Plan, key: string, tasks: BoardTask[],
+): { brief?: PlanBrief; step?: Step; error?: string } {
+  const step = plan.steps.find(s => s.boardKey.trim() === key);
+  if (!step) return {};
+  const { ordered, errors } = reviewPlan(plan);
+  if (!plan.confirmed || errors.length)
+    return { error: "Confirm the edited plan before previewing this step." };
+  const needed = new Set(step.after);
+  for (const item of [...ordered].reverse())
+    if (needed.has(item.id)) item.after.forEach(id => needed.add(id));
+  const prerequisites: PlanBrief["prerequisites"] = [];
+  for (const item of ordered.filter(item => needed.has(item.id))) {
+    const task = tasks.find(t => t.key === item.boardKey.trim());
+    if (!task || task.status !== "done")
+      return { error: "Step " + item.id + " needs a linked, completed task. Check the plan and refresh Tasks." };
+    prerequisites.push({ key: task.key, updatedAt: task.updatedAt });
+  }
+  return {
+    step,
+    brief: {
+      key, revision: plan.revision, step: step.id, goal: plan.goal.trim(),
+      title: step.title.trim(), owner: step.owner.trim(), acceptance: step.acceptance.trim(),
+      reviewer: step.reviewer.trim(), skills: step.skills.trim(), practice: step.practice.trim(),
+      prerequisites,
+    },
+  };
 }

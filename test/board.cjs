@@ -564,7 +564,10 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
     lose = false,
     id = "";
   const links = [];
+  const prerequisite = { ...task, id: "dependency", key: "A2-2", status: "done" };
   const cli = async ([cmd, k, flag, threadId]) => {
+    if (cmd === "show" && k === prerequisite.key)
+      return { task: prerequisite, taskThreads: [], comments: [] };
     if (cmd === "project") return { projects: [project] };
     if (cmd === "show")
       return { task: { ...task, status }, taskThreads: links, comments: [] };
@@ -589,7 +592,7 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
             create: async (o) => {
               count++;
               id = o.agentId;
-              assert.equal(o.prompt, spec.prompt);
+              assert.equal(o.prompt, count === 1 ? planned.prompt : spec.prompt);
               if (lose) throw Error();
               return { id };
             },
@@ -623,10 +626,24 @@ test("manual starts reserve before delivery, survive lost replies and reject a s
     { role: "builder" },
   ])
     await assert.rejects(run(rpc.startAssignment, { ...request, ...delta }));
+  const brief = {
+    key, step: 2, revision: 1, title: "Check", owner: "Reviewer",
+    goal: "Test", acceptance: "Green", reviewer: "", skills: "", practice: "Verify",
+    prerequisites: [{ key: prerequisite.key, updatedAt: prerequisite.updatedAt }],
+  };
+  const planned = load("../shared/flow.ts").assignment(task, "demo", "model", "reviewer", brief);
+  const plannedRequest = { ...request, plan: brief, preview: planned.prompt };
+  prerequisite.status = "in_progress";
+  await assert.rejects(run(rpc.startAssignment, plannedRequest));
+  prerequisite.status = "done";
+  prerequisite.updatedAt = "2026-12-29T12:00:00Z";
+  await assert.rejects(run(rpc.startAssignment, plannedRequest));
+  prerequisite.updatedAt = task.updatedAt;
+  await assert.rejects(run(rpc.startAssignment, { ...plannedRequest, preview: spec.prompt }));
   assert.equal(count, 0);
   const both = await Promise.allSettled([
-    run(rpc.startAssignment, request),
-    run(rpc.startAssignment, request),
+    run(rpc.startAssignment, plannedRequest),
+    run(rpc.startAssignment, plannedRequest),
   ]);
   assert.equal(count, 1);
   assert.equal(

@@ -8,10 +8,12 @@ import {
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
 import { checkoutStatus, startAssignment, boardShow, type BoardTask, type CheckoutStatus } from "../shared/board";
+import type { planForTask } from "../shared/plan";
 import { assignment, availableProviders, roles, type Role } from "../shared/flow";
 
 type Props = Pick<PluginScreenProps, "host" | "theme"> & {
   task: BoardTask;
+  planning: ReturnType<typeof planForTask>;
   space: WorkspaceRef;
   onStarted: (agentId: string) => Promise<void>;
   disabled: boolean;
@@ -19,6 +21,7 @@ type Props = Pick<PluginScreenProps, "host" | "theme"> & {
 
 export function Assignment({
   task,
+  planning,
   space,
   host,
   theme,
@@ -39,9 +42,9 @@ export function Assignment({
         space.id,
         workspace.projectId,
         workspace.directory,
-        task,
+        task, planning,
       ])}
-      {...{ task, space, host, theme, onStarted, disabled }}
+      {...{ task, planning, space, host, theme, onStarted, disabled }}
       projectId={workspace.projectId}
       cwd={workspace.directory}
     />
@@ -50,6 +53,7 @@ export function Assignment({
 
 function Picker({
   task,
+  planning,
   space,
   host,
   theme,
@@ -88,6 +92,13 @@ function Picker({
   const colors = theme.colors;
   const blocked = disabled || busy;
   const selected = providers.find((p) => p.id === provider);
+  const proposed = planning.step;
+  const targetMismatch = proposed && [
+    [proposed.role, role],
+    [proposed.workspace, space.id],
+    [proposed.provider, provider],
+    [proposed.model, model],
+  ].some(([expected, actual]) => expected.trim() && expected.trim() !== actual);
 
   useLayoutEffect(() => {
     active.current = !disabled;
@@ -172,6 +183,7 @@ function Picker({
         provider,
         model,
         role,
+        plan: planning.brief,
         preview: preview.prompt,
       });
       if (!active.current) return;
@@ -239,6 +251,14 @@ function Picker({
   const ink = { color: colors.foreground };
   return (
     <View style={{ gap: 10 }}>
+      {planning.error && <Text accessibilityRole="alert" style={ink}>{planning.error}</Text>}
+      {proposed && (
+        <Text style={ink}>
+          Plan revision {planning.brief?.revision} · step {proposed.id} · {proposed.title}
+          {"\n"}Workspace ID {space.id} · role {role} · provider {provider || "Unknown"} · model {model || "Unknown"}
+          {"\n"}{targetMismatch ? "Match the confirmed plan or edit it and confirm again." : "Review the selected target before starting."}
+        </Text>
+      )}
       <Text style={ink}>Agent role</Text>
       <View style={row}>
         {(Object.keys(roles) as Role[]).map((r) =>
@@ -296,12 +316,12 @@ function Picker({
           </View>
         </>
       )}
-      {selected?.models.some((m) => m.id === model) &&
+      {!planning.error && !targetMismatch && selected?.models.some((m) => m.id === model) &&
         !preview &&
         button("Preview assignment", () => {
           setMessage("");
           setCheckout(undefined);
-          setPreview(assignment(task, provider, model, role));
+          setPreview(assignment(task, provider, model, role, planning.brief));
         })}
       {preview && (
         <>

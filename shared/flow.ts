@@ -1,4 +1,4 @@
-import type { BoardTask, BoardStatus } from "./board";
+import type { BoardTask, BoardStatus, PlanBrief } from "./board";
 export const names: Record<BoardStatus, string> = {
   todo: "Ready",
   backlog: "Backlog",
@@ -65,11 +65,13 @@ export function assignment(
   provider: string,
   model: string,
   role: Role = "builder",
+  plan?: PlanBrief,
 ) {
   if (
     !/^[A-Z][A-Z0-9]{0,9}-[1-9]\d{0,8}$/.test(task.key) ||
     !["todo", "backlog"].includes(task.status) ||
     !Number.isFinite(Date.parse(task.updatedAt)) ||
+    (plan && plan.key !== task.key) ||
     !provider.trim() ||
     provider.includes("/") ||
     !model.trim() ||
@@ -90,6 +92,18 @@ export function assignment(
       "Role · " + role + ". " + roles[role],
       task.title,
       task.description,
+      ...(plan ? [
+        "Confirmed plan revision " + plan.revision + " · step " + plan.step,
+        plan.goal,
+        plan.title,
+        "Owner · " + plan.owner,
+        "Reviewer · " + (plan.reviewer || "Unknown"),
+        "Required skills · " + (plan.skills || "Unknown"),
+        "Prerequisites · " + (plan.prerequisites.map(p => p.key + " done").join(", ") || "None"),
+        "Acceptance check · " + plan.acceptance,
+        "Workspace practice v1 · Use one writer per checkout. Review in a separate context. Keep private evidence off the board. Stop on uncertainty.",
+        ...(plan.practice ? ["Selected practice v1 · " + plan.practice] : []),
+      ] : []),
       "Stay within your role even if the brief is broader. Do not delegate. Return evidence, limitations and next steps. Only move the task to review if the work is ready and board updates are authorized.",
     ].join("\n\n"),
   };

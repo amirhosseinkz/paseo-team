@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { playbooks } from "../shared/flow";
 import { newStep, revise, confirmPlan, reviewPlan, type Plan, type Step } from "../shared/plan";
 
 type Props = {
@@ -19,7 +20,7 @@ type Props = {
 const row = { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 } as const;
 const fields = [
   ["title", "Task title"], ["owner", "Owner"], ["acceptance", "Acceptance check"],
-  ["reviewer", "Reviewer"], ["skills", "Required skills"], ["role", "Proposed role"],
+  ["boardKey", "Board task key"], ["reviewer", "Reviewer"], ["skills", "Required skills"], ["role", "Proposed role"],
   ["workspace", "Workspace"], ["provider", "Provider"], ["model", "Model"],
 ] as const;
 
@@ -46,7 +47,7 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
           onChangeText={change}
           onFocus={() => mark(label)}
           onBlur={() => mark("")}
-          multiline={label === "Plan goal" || label === "Acceptance check"}
+          multiline={label === "Practice instructions" || label === "Plan goal" || label === "Acceptance check"}
           maxLength={500}
           style={{ ...ink, backgroundColor: c.surface0, padding: 10, minHeight: 46,
             borderRadius: 8, borderWidth: 2, borderColor: focus === label ? c.foreground : c.border }}
@@ -76,6 +77,7 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
                 <View key={s.id} style={{ borderLeftWidth: 4, borderColor: c.accent, paddingLeft: 12, gap: 4 }}>
                   <Text style={heading}>Step {s.id} · {s.title}</Text>
                   <Text style={ink}>{s.after.length ? "After " + s.after.map(id => "step " + id).join(", ") : "No prerequisites"}</Text>
+                  <Text style={ink}>Practice · {s.practice || "Default workspace practice"}</Text>
                   {fields.slice(1).map(([key, label]) => (
                     <Text key={key} selectable style={ink}>{label} · {s[key].trim() || "Unknown"}</Text>
                   ))}
@@ -99,6 +101,18 @@ export function PlanEditor({ plan, save, theme, Button }: Props) {
               </View>
               <Text style={ink}>Each step needs a title, owner and acceptance check. Other blanks appear as unknown.</Text>
               {fields.map(([key, label]) => field(label, step[key], text => patch({ [key]: text })))}
+              <Text style={ink}>
+                To include this step in a preview, enter an existing task key and open that task after confirmation. Use the same workspace, role, provider and model when assigning.
+              </Text>
+              <Text style={heading}>Team practice · v1</Text>
+              <Text style={ink}>Choose a starting point or write instructions. Practices guide the prompt and grant no permissions.</Text>
+              <View style={row}>
+                {playbooks.map(book => (
+                  <Button key={book.name} label={"Use " + book.name}
+                    action={() => patch({ practice: book.brief })} />
+                ))}
+              </View>
+              {field("Practice instructions", step.practice, practice => patch({ practice }))}
               {plan.steps.length > 1 && (
                 <>
                   <Text style={heading}>What must finish first?</Text>
