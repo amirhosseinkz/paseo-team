@@ -81,6 +81,39 @@ async function checkContrast(locator) {
   assert.ok(ratio(2) >= 4.5, "Text contrast " + ratio(2) + " for " + colors);
 }
 
+async function checkManaged(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 840 } });
+  page.setDefaultTimeout(4000);
+  await page.setContent('<style>body{margin:0}#root{display:flex;flex-direction:column;height:100vh}</style><div id="root"></div>');
+  await page.evaluate(w => { window.mode = w === 320 || w === 1024 ? "dark" : "light"; window.reads = 0; }, width);
+  await page.addScriptTag({ content: script });
+  const button = name => page.getByRole("button", { name, exact: true }).first();
+  await page.getByText("2 workspaces").click();
+  await button(/Main.*main.*Enter office/).click();
+  await button("Plan work").click();
+  for (const [label, value] of Object.entries({
+    "Plan goal": "Inspect the demo", "Task title": "New assignment", Owner: "Tester",
+    "Acceptance check": "Demo loads", "Board task key": "DEMO-4",
+    Workspace: "w", Provider: "demo", Model: "m", "Proposed role": "tester",
+  })) await page.getByLabel(label, { exact: true }).fill(value);
+  await button("Confirm plan").click();
+  const approve = button(/Approve and run revision 1/);
+  await approve.waitFor();
+  assert.deepEqual(await page.evaluate(() => window.runActions ?? []), []);
+  await preview(page, width, "managed", approve);
+  await audit(page, "managed " + width);
+  await approve.press("Enter");
+  await button("Pause").click();
+  await button("Resume approved run").waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  await button("Resume approved run").click();
+  await button("Pause").waitFor();
+  await button("Stop queue").click();
+  await page.getByText(/Revision 1 · stopped/).waitFor();
+  assert.deepEqual(await page.evaluate(() => [window.runActions, window.scope.tasks.map(t => t.key), window.started]),
+    [["approve", "pause", "resume", "stop"], ["DEMO-4"], 0]);
+  await page.close();
+}
 async function checkPlan(page, width) {
   const button = name => page.getByRole("button", { name, exact: true }).first();
   const fill = (name, value) => page.getByLabel(name, { exact: true }).fill(value);
@@ -1205,7 +1238,7 @@ async function checkPicker(browser, width) {
     await firstRun.setContent('<div id="root"></div>');
     await firstRun.addScriptTag({ content: script });
     const notice =
-      "Choose a workspace, then select a task to preview an assignment. A session opens only when you choose Start assignment.";
+      "Choose a workspace, then select a task to preview an assignment. Start one assignment or approve a linked plan for managed execution.";
     await firstRun.getByText(notice, { exact: true }).waitFor();
     const skip = firstRun.getByRole("button", {
       name: "Skip first run",
@@ -1345,6 +1378,7 @@ async function checkPicker(browser, width) {
     await firstRun.close();
     console.log("first-run OK");
     for (const width of [320, 390, 1024, 1180]) {
+      await checkManaged(browser, width);
       await checkInbox(browser, width);
       await checkRestricted(browser, width);
       await checkLiveCounts(browser, width);

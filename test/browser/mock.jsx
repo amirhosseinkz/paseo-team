@@ -151,6 +151,17 @@ export const useRpc = (rpc) => async (q) => {
   if (["create", "comment", "update", "attach", "start"].includes(method))
     window.writes.push(method);
   switch (method) {
+    case "managed": {
+      if (q.action !== "status") {
+        (window.runActions ??= []).push(q.action);
+        if (q.action === "approve") window.scope = q.scope;
+        window.runState = { approve: "running", stop: "stopped", pause: "paused", resume: "running" }[q.action];
+      }
+      return window.runState ? {
+        runId: "ba0b794f-82bf-48e2-a65e-0bead314f2d6", state: window.runState,
+        revision: 1, completed: 0, keys: ["DEMO-4"], message: "Checking delivery",
+      } : { state: "idle", keys: [], revision: 0, completed: 0, message: "" };
+    }
     case "checkout":
       return {
         state: window.checkoutState || "available",
