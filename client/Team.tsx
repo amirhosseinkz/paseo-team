@@ -28,6 +28,7 @@ import { inScope } from "./activity";
 import { filterTasks, names, order, playbooks } from "../shared/flow";
 import { useWorkspace, type WorkspaceRef } from "@getpaseo/plugin/client";
 import { Overview } from "./Overview";
+import { Evidence } from "./Evidence";
 import { PlanEditor } from "./PlanEditor";
 import { credentialPatterns, newPlan, planForTask, type Plan } from "../shared/plan";
 import { Assignment } from "./Assignment";
@@ -954,6 +955,15 @@ function Dashboard(
               />
             ))}
           </View>
+        )}
+        {!detail.idea && !detail.pending && (
+          <Evidence
+            key={JSON.stringify([task.key, task.updatedAt, props.directory])}
+            {...{ task, projectId, theme, Button }}
+            workspaceId={id}
+            directory={props.directory}
+            disabled={blocked || !!note}
+          />
         )}
         <Text accessibilityRole="header" style={heading}>
           {answers

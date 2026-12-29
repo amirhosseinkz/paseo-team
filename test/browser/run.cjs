@@ -166,6 +166,29 @@ async function checkHandoff(page, width) {
   const input = page.getByLabel("Result, checks and next step");
   const prepare = button("Prepare handoff");
   const previousWrites = await page.evaluate(() => window.writes);
+  if (width === 390 || width === 1180) {
+    await button("Review evidence").click();
+    await button("Builder · aa123456").click();
+    assert(await button("Unverified · cc123456 · mode unverified").isDisabled());
+    await button("Reviewer · bb123456").click();
+    for (const [label, value] of [
+      ["Tested commit", "a".repeat(40)], ["Change summary", "Fix focus"],
+      ["Checks and results", "Tests passed"], ["Evidence reference", "Fixture 9"],
+      ["Independent recheck", "Verified"], ["Unverified scope", "Native"],
+      ["Rollback plan", "Restore previous version"],
+    ]) await page.getByLabel(label, { exact: true }).fill(value);
+    await button("Reviewer did not author changes").click();
+    await button("All findings resolved and rechecked").click();
+    await button("Check evidence").click();
+    await page.getByText(/No deployment authorized/).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await page.evaluate(() => { window.reviewCommit = "b"; });
+    await button("Check evidence").click();
+    await page.getByText(/Workspace or review context changed/).waitFor();
+    assert.equal(await page.getByText(/No deployment authorized/).count(), 0);
+    await button("Hide evidence").click();
+    assert.deepEqual(await page.evaluate(() => [window.writes, window.started]), [previousWrites, 0]);
+  }
   async function guarded() {
     for (const target of [
       "Close",

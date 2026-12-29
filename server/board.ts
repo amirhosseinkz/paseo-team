@@ -29,6 +29,7 @@ import {
   boardComment,
   writerStatus,
   inboxNote,
+  reviewContext,
 } from "../shared/board";
 
 const defaultExecutable = join(
@@ -301,6 +302,48 @@ export function registerBoard(
       return { state: "unknown" };
     }
   });
+
+  // Read only the committed revision and task-linked identities. A provider
+  // role label alone is insufficient proof of a read-only review context.
+  server.handle(reviewContext, (input, { paseo }) =>
+    guarded(async () => {
+      const q = reviewContext.input.parse(input);
+      const project = await resolve(q.projectId);
+      const data = await lookup(project, q.key);
+      if (data.task.updatedAt !== q.updatedAt || data.task.idea ||
+          await pending(data.task.id) || !data.taskThreads || data.taskThreads.length > 50)
+        throw Error();
+      const target = await checkout(paseo, q);
+      const { stdout } = await execute("git", ["rev-parse", "--verify", "HEAD^{commit}"], {
+        cwd: target.path, timeout: 5000, maxBuffer: 1024,
+        env: { PATH: process.env.PATH || "/usr/bin:/bin", GIT_OPTIONAL_LOCKS: "0" },
+      });
+      const sessions = [];
+      const seen = new Set<string>();
+      for (const link of data.taskThreads) {
+        if (link.taskId !== data.task.id || !link.workspaceId ||
+            !z.string().uuid().safeParse(link.threadId).success || seen.has(link.threadId)) continue;
+        seen.add(link.threadId);
+        const workspace = paseo.workspaces.ref(link.workspaceId);
+        const agent = paseo.agents.ref(link.threadId);
+        await Promise.all([workspace.refresh(), agent.refresh()]);
+        const w = workspace.current(), a = agent.current();
+        if (!w || w.id !== link.workspaceId || w.projectId !== q.projectId ||
+            w.background || w.archivingAt || !a || a.id !== link.threadId ||
+            a.workspaceId !== w.id || a.background || a.archivedAt ||
+            (a.labels?.task && a.labels.task !== q.key)) continue;
+        const model = a.model && /^[a-z0-9][a-z0-9._-]{0,95}$/i.test(a.model) &&
+          !/(secret|token|key|password|credential|[a-z0-9]{24})/i.test(a.model)
+          ? a.model : "Unknown";
+        sessions.push({
+          id: a.id, model,
+          reviewer: a.labels?.role === "reviewer",
+          readOnly: a.currentModeId === "read-only" || a.currentModeId === "readonly",
+        });
+      }
+      return reviewContext.output.parse({ revision: stdout.trim(), sessions });
+    }),
+  );
 
   async function verifiedAgent(
     paseo: PluginHandlerContext["paseo"],

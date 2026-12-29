@@ -889,3 +889,41 @@ test("owner approval rechecks every linked writer and never changes a session", 
   assert.equal(await check(), "stopped");
   assert.deepEqual(writes, ["comment", "comment"]);
 });
+
+test("review context reads the checked checkout and only scoped linked models", async (t) => {
+  const handlers = new Map(), fs = require("node:fs"), path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "team-review-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => require("node:child_process").execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  git("init", "--quiet");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+    "-c", "core.hooksPath=/dev/null", "commit", "--no-gpg-sign", "--allow-empty", "-m", "Fixture");
+  const workspaceId = "w";
+  const ids = Array.from({ length: 3 }, () => require("node:crypto").randomUUID());
+  const taskThreads = ids.map(threadId => ({ threadId, taskId: task.id, workspaceId }));
+  registerBoard({ handle: (rpc, handler) => handlers.set(rpc, handler) }, async ([cmd]) => {
+    if (cmd === "project") return { projects: [project] };
+    if (cmd === "show") return { task, taskThreads, comments: [] };
+    assert.fail("Unexpected write");
+  }, dir);
+  const host = { paseo: {
+    workspaces: { ref: () => ({ directory: dir, refresh: async () => {}, current: () => ({ id: workspaceId, projectId }) }) },
+    agents: { ref: id => ({ refresh: async () => {}, current: () => ({
+      id, workspaceId: id === ids[2] ? "other" : workspaceId,
+      labels: { task: key, role: id === ids[0] ? "builder" : "reviewer" },
+      model: id === ids[0] ? "example" : "private@example.test",
+      currentModeId: id === ids[1] ? "read-only" : "auto",
+    }) }) },
+  } };
+  const get = changes => handlers.get(rpc.reviewContext)({
+    projectId, workspaceId, key, directory: dir, updatedAt: task.updatedAt, ...changes,
+  }, host);
+  const result = await get({});
+  assert.equal(result.revision, git("rev-parse", "HEAD"));
+  assert.deepEqual(result.sessions, [
+    { id: ids[0], reviewer: false, readOnly: false, model: "example" },
+    { id: ids[1], reviewer: true, readOnly: true, model: "Unknown" },
+  ]);
+  await assert.rejects(get({ directory: "/other" }));
+  await assert.rejects(get({ updatedAt: "2026-01-01T12:00:00Z" }));
+});

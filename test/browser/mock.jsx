@@ -198,6 +198,15 @@ export const useRpc = (rpc) => async (q) => {
         tasks: window.single ? [] : tasks,
         access: window.readonly ? "readonly" : "write",
       };
+    case "review":
+      return {
+        revision: (window.reviewCommit || "a").repeat(40),
+        sessions: [
+          { id: "aa123456-1111-4111-8111-111111111111", model: "Builder", reviewer: false, readOnly: false },
+          { id: "bb123456-1111-4111-8111-111111111111", model: "Reviewer", reviewer: true, readOnly: true },
+          { id: "cc123456-1111-4111-8111-111111111111", model: "Unverified", reviewer: true, readOnly: false },
+        ],
+      };
     case "writers":
       return { state: window.writerState || "unknown", submission: "24eba219-107b-41bc-8ab1-b99febf417ad" };
     case "comment":

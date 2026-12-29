@@ -64,3 +64,13 @@ Review the exact comment and task revision. Confirm that independent writers hav
 
 
 Each approval preview receives a one-use submission ID valid for five minutes. The host checks task revision, checkout, thread membership, background work and pending starts. An unresolved post leaves a local receipt even if the screen closes. A matching original comment includes the submission ID. If the receipt remains uncertain, ask the host operator to reconcile the original task history. Never retry by changing the wording.
+
+## Review evidence
+
+Open a task and choose **Review evidence** to prepare a local readiness report. Team Kit reads the workspace’s committed Git revision and linked session metadata. It does not inspect the uncommitted changes or establish authorship from the Git history. Check the working tree separately.
+
+Select the writer and a separate reviewer. The reviewer must have a reviewer role and an explicit read-only mode on the host. A role label alone grants no permission or assurance. Unavailable modes, missing model names, missing checks, unpaired findings, unresolved issues and mismatched commits hold the report.
+
+Enter the full tested commit, change summary, checks, evidence reference, review results, remaining limits and rollback plan. Keep sensitive paths and links out of the report. **Check evidence** refreshes the host data before showing selectable text. Edits invalidate the result. The preview is a snapshot and cannot establish that the checkout stays unchanged after the check.
+
+Closing the task clears the draft. This review does not post a comment, authorize release or run deployment commands.

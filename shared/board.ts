@@ -226,3 +226,18 @@ export const checkoutStatus = defineRpc({
   }),
 });
 export type CheckoutStatus = z.infer<typeof checkoutStatus.output>;
+
+export const reviewContext = defineRpc({
+  name: "team.board.review",
+  input: writerReview.extend(writerScope.shape),
+  output: z.strictObject({
+    revision: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
+    sessions: z.array(z.strictObject({
+      id: z.string().uuid(),
+      model: text(96),
+      reviewer: z.boolean(),
+      readOnly: z.boolean(),
+    })).max(50),
+  }),
+});
+export type ReviewContext = z.infer<typeof reviewContext.output>;
