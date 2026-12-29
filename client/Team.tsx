@@ -11,6 +11,7 @@ import {
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
 import {
+  quotaAlerts,
   attachThread,
   deskLinks,
   boardList,
@@ -23,6 +24,7 @@ import {
   type BoardTask,
   type BoardComment,
 } from "../shared/board";
+import { useReports, reportTime } from "./capacity";
 import { Sessions } from "./Sessions";
 import { inScope } from "./activity";
 import { filterTasks, names, order, playbooks } from "../shared/flow";
@@ -411,9 +413,17 @@ function Dashboard(
     [busy, wait] = useState(false),
     [stamp, time] = useState(0);
   const task = detail?.task;
+  const quota = useRpc(quotaAlerts);
+  const [checkpoint, setCheckpoint] = useState("");
+  const interruptions = useReports(
+    online && stamp && task && answers && !unconfirmed && !checkpoint
+      ? JSON.stringify([host.id, projectId, task.key, stamp]) : "",
+    () => quota({ projects: [projectId] }),
+  );
   const ownerName = answers ? nextOwner.trim() : "";
   const note = answers && task
-    ? handoffBody(task.key, answers) + "\nTask revision · " + (approvedRevision || task.updatedAt) + (ownerName
+    ? handoffBody(task.key, answers) + (checkpoint ? "\n" + checkpoint : "") +
+      "\nTask revision · " + (approvedRevision || task.updatedAt) + (ownerName
       ? "\nApproved next owner · " + ownerName + (submission ? "\nSubmission · " + submission : "")
       : "")
     : plainNote;
@@ -585,6 +595,7 @@ function Dashboard(
   }
 
   function clearDraft() {
+    setCheckpoint("");
     setSubmission("");
     confirmIndependent(false);
     proposeOwner("");
@@ -1050,6 +1061,29 @@ function Dashboard(
               ))}
             {!preview && !unconfirmed && (
               <>
+                {!!checkpoint ? (
+                  <>
+                    <Text selectable style={muted}>{checkpoint}</Text>
+                    <Button label="Remove quota snapshot" disabled={blocked} action={() => setCheckpoint("")} />
+                  </>
+                ) : interruptions.length > 0 && (
+                  <>
+                    <Text style={muted}>
+                      Check the affected account in Paseo Usage. Include a report only if it interrupted this task.
+                    </Text>
+                    {interruptions.map((r, i) => (
+                      <View key={i} style={{ gap: 5 }}>
+                        <Text style={muted}>{r.provider} · {reportTime(r)}</Text>
+                        <Button label={"Include quota report " + (i + 1)} disabled={blocked} action={() => {
+                          setCheckpoint("Quota snapshot · " + r.provider + " · 0% remaining · Paseo Usage · " +
+                            r.at + " · " + (r.interval ? r.interval + "s window" : "interval unknown") +
+                            " · " + (r.reset ? "resets " + r.reset : "reset unknown"));
+                          review("");
+                        }} />
+                      </View>
+                    ))}
+                  </>
+                )}
                 <Text style={muted}>
                   Optional transfer record. Leave this blank to post a checkpoint only.
                   Naming a new owner requires all linked sessions and background work to have stopped.

@@ -61,6 +61,27 @@ async function audit(page, screen) {
   }
 }
 
+// Measure opaque focused controls in the rendered theme, including the
+// inner edge of the focus ring which automated text scans do not cover.
+async function checkContrast(locator) {
+  const colors = await locator.evaluate(node => {
+    const style = getComputedStyle(node);
+    const label = node.querySelector("[dir]") ?? node;
+    return [style.backgroundColor, style.borderTopColor, getComputedStyle(label).color];
+  });
+  const light = colors.map(value => {
+    assert.match(value, /^rgb\(/);
+    const [r, g, b] = value.match(/\d+/g).map(n => {
+      const x = Number(n) / 255;
+      return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  });
+  const ratio = i => (Math.max(light[0], light[i]) + 0.05) / (Math.min(light[0], light[i]) + 0.05);
+  assert.ok(ratio(1) >= 3, "Focus contrast " + ratio(1) + " for " + colors);
+  assert.ok(ratio(2) >= 4.5, "Text contrast " + ratio(2) + " for " + colors);
+}
+
 async function checkPlan(page, width) {
   const button = name => page.getByRole("button", { name, exact: true }).first();
   const fill = (name, value) => page.getByLabel(name, { exact: true }).fill(value);
@@ -73,6 +94,7 @@ async function checkPlan(page, width) {
   await button("Confirm plan").click();
   await page.getByText(/Step 1 needs an owner/).waitFor();
   await expectFocus(page.getByLabel("Plan goal"));
+  await checkContrast(page.getByLabel("Plan goal"));
   await audit(page, "incomplete plan " + width);
   await fill("Plan goal", "Ready the demo");
   await fill("Project instructions", "Run the fixture suite.");
@@ -273,7 +295,14 @@ async function checkHandoff(page, width) {
   assert(await prepare.isDisabled());
   assert.equal(await input.inputValue(), "Keep this note");
   await button("Discard draft").click();
+  const at = await page.evaluate(() => window.checkpointAt = new Date().toISOString());
   await prepare.click();
+  await button("Include quota report 1").click();
+  const snapshot = "Quota snapshot · Demo · 0% remaining · Paseo Usage · " + at + " · 18000s window · reset unknown";
+  await page.getByText(snapshot, { exact: true }).waitFor();
+  await button("Remove quota snapshot").click();
+  await button("Include quota report 1").click();
+  await page.evaluate(() => { window.checkpointAt = null; });
   const review = button("Review handoff");
   assert(await review.isDisabled());
   assert(await button("Close").isDisabled());
@@ -366,6 +395,7 @@ async function checkHandoff(page, width) {
     "Unfinished work: Verify the mobile layout",
     "Blockers: Waiting for confirmation",
     "Next step: Check the original thread",
+    snapshot,
   ].join("\n");
   const expectedBody = async () => checkpoint + "\nTask revision · " +
     await page.evaluate(() => window.taskRevision("DEMO-2"));
@@ -1249,6 +1279,7 @@ async function checkPicker(browser, width) {
       el === document.activeElement && getComputedStyle(el).borderTopColor !== idle,
       [await start.elementHandle(), ring]);
     assert.ok((await start.boundingBox()).height >= 44);
+    await checkContrast(start);
     await audit(firstRun, "preview");
     const ax = await firstRun.context().newCDPSession(firstRun);
     const tree = await ax.send("Accessibility.getFullAXTree");

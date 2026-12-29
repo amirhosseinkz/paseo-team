@@ -54,6 +54,8 @@ Open **Capacity** to see the lowest valid remaining percentage for each reportin
 
 The chooser shows a host quota notice when a linked project is present and Paseo Usage reports zero remaining. A report below one percent can still be positive. Check the original account in Paseo Usage before deciding which work is affected. Team Kit does not infer a task, account or model from a provider limit.
 
+If a fresh host report shows zero remaining during **Prepare handoff**, compare the provider and time with Paseo Usage. Choose **Include quota report** only after confirming which task was interrupted. The optional snapshot records the report time and reset in UTC. An unknown reset stays unknown. **Remove quota snapshot** drops it before review. A saved snapshot describes capacity at the time of the interruption.
+
 Record the last verified revision, checks, unfinished work and next step in the affected task’s handoff. Confirm the previous session and background work have stopped before replacing the writer. Leave uncertain deliveries on hold.
 
 ## Board changes and inbox notes

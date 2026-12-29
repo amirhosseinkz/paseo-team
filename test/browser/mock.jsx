@@ -180,6 +180,8 @@ export const useRpc = (rpc) => async (q) => {
     case "metrics":
       return { inputTokens: 120, totalCostUsd: 0 };
     case "quota":
+      if (window.checkpointAt) return [{ provider: "Demo", remaining: 0,
+        at: window.checkpointAt, interval: 18000, reset: null }];
       return window.inboxCase ? [{
         provider: "Demo", remaining: 0, at: new Date().toISOString(),
         interval: 18000, reset: new Date(Date.now() + 180000).toISOString(),
